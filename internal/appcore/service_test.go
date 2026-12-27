@@ -133,3 +133,19 @@ func TestCheckTargetBoundsFolderMetadataTraversal(t *testing.T) {
 		t.Fatalf("empty folder traversal limit was not fail-closed: %#v called=%v", batch, called)
 	}
 }
+
+func TestReadDirectoryEntriesDoesNotReturnPastLimit(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"one", "two", "three", "four"} {
+		if err := os.WriteFile(filepath.Join(root, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, overflow, err := readDirectoryEntries(root, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 || !overflow {
+		t.Fatalf("bounded read = %d entries, overflow=%v; want 2 and true", len(entries), overflow)
+	}
+}

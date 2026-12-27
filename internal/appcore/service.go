@@ -3,7 +3,7 @@ package appcore
 import (
 	"errors"
 	"fmt"
-	"io/fs"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,39 +93,8 @@ func (s *Service) CheckTarget(path string) (BatchResponse, error) {
 }
 
 func (s *Service) checkFolder(root string) (BatchResponse, error) {
-	paths := make([]string, 0, 32)
-	response := BatchResponse{Results: make([]CheckResponse, 0, 32)}
-	walkStarted := time.Now()
-	visited := 0
-	walkErr := filepath.WalkDir(root, func(current string, entry fs.DirEntry, err error) error {
-		visited++
-		if visited > maxFolderEntries || time.Since(walkStarted) > maxFolderWalkTime {
-			response.Limited = true
-			return fs.SkipAll
-		}
-		if err != nil {
-			response.Skipped++
-			return nil
-		}
-		if entry.Type()&os.ModeSymlink != 0 {
-			response.Skipped++
-			return nil
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		info, err := entry.Info()
-		if err != nil || !info.Mode().IsRegular() {
-			response.Skipped++
-			return nil
-		}
-		if len(paths) == maxFolderFiles {
-			response.Limited = true
-			return fs.SkipAll
-		}
-		paths = append(paths, current)
-		return nil
-	})
+	paths, skipped, limited, walkErr := collectFolder(root)
+	response := BatchResponse{Results: make([]CheckResponse, 0, len(paths)), Skipped: skipped, Limited: limited}
 	if walkErr != nil {
 		return BatchResponse{Results: []CheckResponse{unavailableResult(filepath.Base(root), "Parakh could not read the folder structure.")}}, nil
 	}
@@ -166,6 +135,93 @@ func (s *Service) checkFolder(root string) (BatchResponse, error) {
 		response.Notice = fmt.Sprintf("Parakh checked %d files separately. Each file has its own result; this is not one verdict for the folder.", len(response.Results))
 	}
 	return response, nil
+}
+
+func collectFolder(root string) ([]string, int, bool, error) {
+	paths := make([]string, 0, 32)
+	skipped := 0
+	limited := false
+	visited := 0
+	walkStarted := time.Now()
+
+	var visit func(string, bool) error
+	visit = func(folder string, isRoot bool) error {
+		remaining := maxFolderEntries - visited
+		if remaining <= 0 || time.Since(walkStarted) > maxFolderWalkTime {
+			limited = true
+			return nil
+		}
+		entries, overflow, err := readDirectoryEntries(folder, remaining)
+		if err != nil {
+			if isRoot {
+				return err
+			}
+			skipped++
+			return nil
+		}
+		for _, entry := range entries {
+			if time.Since(walkStarted) > maxFolderWalkTime {
+				limited = true
+				return nil
+			}
+			visited++
+			path := filepath.Join(folder, entry.Name())
+			info, err := entry.Info()
+			if err != nil {
+				skipped++
+				continue
+			}
+			if info.Mode()&os.ModeSymlink != 0 {
+				skipped++
+				continue
+			}
+			if info.IsDir() {
+				if err := visit(path, false); err != nil {
+					return err
+				}
+				if limited {
+					return nil
+				}
+				continue
+			}
+			if !info.Mode().IsRegular() {
+				skipped++
+				continue
+			}
+			if len(paths) == maxFolderFiles {
+				limited = true
+				return nil
+			}
+			paths = append(paths, path)
+		}
+		if overflow {
+			limited = true
+		}
+		return nil
+	}
+
+	err := visit(root, true)
+	return paths, skipped, limited, err
+}
+
+func readDirectoryEntries(folder string, limit int) ([]os.DirEntry, bool, error) {
+	dir, err := os.Open(folder)
+	if err != nil {
+		return nil, false, err
+	}
+	entries, readErr := dir.ReadDir(limit + 1)
+	closeErr := dir.Close()
+	if readErr != nil && !errors.Is(readErr, io.EOF) {
+		return nil, false, readErr
+	}
+	if closeErr != nil {
+		return nil, false, closeErr
+	}
+	overflow := len(entries) > limit
+	if overflow {
+		entries = entries[:limit]
+	}
+	return entries, overflow, nil
 }
 
 func unavailableResult(name, message string) CheckResponse {

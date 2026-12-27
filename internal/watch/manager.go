@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -214,7 +215,7 @@ func (m *Manager) poll() {
 	checks := make([]string, 0)
 	for _, folder := range folders {
 		present := make(map[string]struct{})
-		entries, err := os.ReadDir(folder)
+		entries, hitLimit, err := readFolderEntries(folder)
 		if err != nil {
 			if m.notice != nil && !m.limited[folder] {
 				m.limited[folder] = true
@@ -222,18 +223,13 @@ func (m *Manager) poll() {
 			}
 			continue
 		}
-		hitLimit := len(entries) > maxEntriesPerRoot
 		if hitLimit && m.notice != nil && !m.limited[folder] {
 			m.limited[folder] = true
 			go m.notice("watch-folder-entry-limit")
 		} else if !hitLimit {
 			delete(m.limited, folder)
 		}
-		limit := len(entries)
-		if limit > maxEntriesPerRoot {
-			limit = maxEntriesPerRoot
-		}
-		for _, entry := range entries[:limit] {
+		for _, entry := range entries {
 			if entry.Type()&os.ModeSymlink != 0 || isPartialName(entry.Name()) {
 				continue
 			}
@@ -272,15 +268,11 @@ func (m *Manager) poll() {
 }
 
 func (m *Manager) seedFolderLocked(folder string) {
-	entries, err := os.ReadDir(folder)
+	entries, _, err := readFolderEntries(folder)
 	if err != nil {
 		return
 	}
-	limit := len(entries)
-	if limit > maxEntriesPerRoot {
-		limit = maxEntriesPerRoot
-	}
-	for _, entry := range entries[:limit] {
+	for _, entry := range entries {
 		if entry.Type()&os.ModeSymlink != 0 || isPartialName(entry.Name()) {
 			continue
 		}
@@ -290,6 +282,26 @@ func (m *Manager) seedFolderLocked(folder string) {
 		}
 		m.files[filepath.Join(folder, entry.Name())] = fileState{size: info.Size(), modifiedNano: info.ModTime().UnixNano(), stable: stableObservations, checked: true}
 	}
+}
+
+func readFolderEntries(folder string) ([]os.DirEntry, bool, error) {
+	dir, err := os.Open(folder)
+	if err != nil {
+		return nil, false, err
+	}
+	entries, readErr := dir.ReadDir(maxEntriesPerRoot + 1)
+	closeErr := dir.Close()
+	if readErr != nil && !errors.Is(readErr, io.EOF) {
+		return nil, false, readErr
+	}
+	if closeErr != nil {
+		return nil, false, closeErr
+	}
+	hitLimit := len(entries) > maxEntriesPerRoot
+	if hitLimit {
+		entries = entries[:maxEntriesPerRoot]
+	}
+	return entries, hitLimit, nil
 }
 
 func (m *Manager) pruneLocked(folders []string) {

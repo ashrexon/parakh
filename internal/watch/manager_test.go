@@ -1,6 +1,7 @@
 package watch
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -110,5 +111,22 @@ func TestManagerRejectsSymlinkFolder(t *testing.T) {
 	}
 	if err := manager.AddFolder(link); err == nil {
 		t.Fatal("symlinked watch root was accepted")
+	}
+}
+
+func TestReadFolderEntriesDoesNotReturnPastLimit(t *testing.T) {
+	root := t.TempDir()
+	for i := 0; i < maxEntriesPerRoot+3; i++ {
+		name := filepath.Join(root, fmt.Sprintf("file-%04d", i))
+		if err := os.WriteFile(name, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, hitLimit, err := readFolderEntries(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != maxEntriesPerRoot || !hitLimit {
+		t.Fatalf("bounded read = %d entries, hitLimit=%v; want %d and true", len(entries), hitLimit, maxEntriesPerRoot)
 	}
 }
