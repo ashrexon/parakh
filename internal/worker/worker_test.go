@@ -39,6 +39,14 @@ func TestWorkerReadsOnlyThroughInheritedHandle(t *testing.T) {
 	if archiveResult.Verdict != scan.DontOpen {
 		t.Fatalf("unexpected nested-archive worker result: %#v", archiveResult)
 	}
+	bombPath := filepath.Join(root, "oversized.zip")
+	if err := os.WriteFile(bombPath, zipBombFixture(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bombResult := CheckPath(bombPath, workerPath)
+	if bombResult.Verdict != scan.CouldNotCheck {
+		t.Fatalf("zip-bomb worker verdict = %q, want %q", bombResult.Verdict, scan.CouldNotCheck)
+	}
 }
 
 func TestWorkerKernelDeniesNetworkSocketCreation(t *testing.T) {
@@ -131,6 +139,38 @@ func nestedArchiveFixture(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return outer.Bytes()
+}
+
+func zipBombFixture(t *testing.T) []byte {
+	t.Helper()
+	var output bytes.Buffer
+	w := zip.NewWriter(&output)
+	entry, err := w.Create("payload.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entry.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data := output.Bytes()
+	patched := false
+	for i := 0; i+30 <= len(data); i++ {
+		if bytes.Equal(data[i:i+4], []byte{'P', 'K', 3, 4}) && i+26 <= len(data) {
+			binary.LittleEndian.PutUint32(data[i+22:i+26], uint32(200<<20)+1)
+			patched = true
+		}
+		if bytes.Equal(data[i:i+4], []byte{'P', 'K', 1, 2}) && i+28 <= len(data) {
+			binary.LittleEndian.PutUint32(data[i+24:i+28], uint32(200<<20)+1)
+			patched = true
+		}
+	}
+	if !patched {
+		t.Fatal("test ZIP headers were not found")
+	}
+	return data
 }
 
 func harmlessPEFixture() []byte {

@@ -36,12 +36,12 @@ Last updated: 2026-12-28
 
 ## Not done
 
-- Stage 4 Windows worker sandbox: restricted low-privilege process, enforced no-network access, memory limit, and runtime proof are not implemented. The Windows CLI deliberately returns “Couldn't check” instead of scanning without isolation.
-- Stage 5 Office/PDF active-content checks and YARA-X.
-- Stage 6 Wails GUI, drag/drop, details, history, and reports.
-- Stage 7 English/Hindi locale files.
-- Stage 8 folder watcher.
-- Stage 9 installer, CI, and user/developer documentation.
+- Stage 4 Windows worker sandbox is blocked: restricted low-privilege process, enforced no-network access, memory limit, and runtime proof are not implemented. The Windows CLI deliberately returns “Couldn't check” instead of scanning without isolation.
+- Stage 5 is blocked on Stage 4: Office/PDF active-content checks and YARA-X must run inside the completed worker boundary.
+- Stage 6 is blocked on Stage 5 and the Windows worker: the Wails GUI, drag/drop, details, history, and reports are not started.
+- Stage 7 is blocked on Stage 6: English/Hindi locale files are not started.
+- Stage 8 is blocked on the desktop foundation: folder watching is not started.
+- Stage 9 is blocked on the preceding product stages: installer, CI, and release-ready user/developer docs are not started.
 - Windows build, install, run, and uninstall validation.
 
 ## Known problems and limitations
@@ -49,6 +49,17 @@ Last updated: 2026-12-28
 - The CLI is an early build, not a complete scanner. PDF, Office, unsigned or unverified program cases, and unknown formats still return “Couldn't check” or a warning until later checks exist.
 - On Linux, ZIP decompression runs inside the worker. On Windows, the worker deliberately refuses to scan because sandboxing is missing. Do not treat this prototype as ready for hostile files on a production workstation.
 - The Windows Authenticode implementation cross-compiles but has not been run on Windows. The Windows worker launcher is deliberately unavailable until an AppContainer or equivalent no-network sandbox is implemented and tested. The Linux implementation does not satisfy the Windows product requirement.
+- `GOAL.md` is not present in the repository or searched workspace. This work follows `PLAN.md` and the “DONE ONLY WHEN” criteria pasted in the conversation; requirements unique to the missing file cannot be verified.
+
+## Done-only-when gate
+
+- Go tests and `go vet`: pass on Linux; latest outputs are saved in `test-results/final-go-test.txt` and `test-results/final-go-vet.txt`.
+- Current file readers: each completed a 10-minute fuzz run with no crash; see the four `test-results/fuzz-*-10m.txt` logs.
+- Nested `invoice.pdf.exe`: a harmless fixture returns “Don't open”.
+- Harmless program beside an unsigned DLL in a ZIP: returns “Don't open” in the scan tests.
+- ZIP bomb and killed worker: the worker integration test returns “Couldn't check” for a ZIP bomb; the supervisor test returns “Couldn't check” after killing a timed-out worker.
+- Worker network denial: proven by a Linux seccomp test only; Windows is blocked until its equivalent is implemented and tested.
+- Clean Windows app install/run/uninstall: not met; no desktop app or installer exists yet, and no Windows runtime is available here.
 - Filename and file-signature checks are triage signals, not malware detection.
 - Program signature verification of a PE in an archive is not performed because members are never written to disk; a present certificate table is reported as unverified and fails closed.
 
