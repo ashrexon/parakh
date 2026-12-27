@@ -1,0 +1,141 @@
+name: Parakh CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/desktop/frontend/package-lock.json
+      - name: Install desktop build libraries
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-c
+        run: cargo install cargo-c --locked
+      - name: Build pinned YARA-X C API
+        run: ./scripts/build-yara-x.sh
+      - name: Configure static YARA-X
+        run: echo "PKG_CONFIG_PATH=$GITHUB_WORKSPACE/.build/yara-x/lib/pkgconfig" >> "$GITHUB_ENV"
+      - name: Install Wails CLI
+        run: |
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Build frontend for Go embed
+        run: |
+          npm ci --prefix app/desktop/frontend
+          npm run build --prefix app/desktop/frontend
+      - name: Test and vet
+        env:
+          CGO_ENABLED: 1
+        run: |
+          go test -count=1 -tags desktop,purego,static_link ./...
+          go vet -tags desktop,purego,static_link ./...
+      - name: Build desktop app and worker
+        working-directory: app/desktop
+        env:
+          CGO_ENABLED: 1
+        run: wails3 build -tags desktop,purego,static_link
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parakh-linux-amd64
+          path: |
+            app/desktop/bin/parakh
+            app/desktop/bin/parakh-worker
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/desktop/frontend/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf git
+      - name: Install cargo-c
+        run: cargo install cargo-c --locked
+      - name: Build pinned YARA-X C API
+        shell: pwsh
+        run: ./scripts/build-yara-x.ps1
+      - name: Configure Windows C toolchain and YARA-X
+        shell: pwsh
+        run: |
+          $pkg = Get-ChildItem .build/yara-x-windows -Filter yara_x_capi.pc -Recurse | Select-Object -First 1
+          if (-not $pkg) { throw "YARA-X pkg-config file was not generated." }
+          "PKG_CONFIG_PATH=$($pkg.DirectoryName)" >> $env:GITHUB_ENV
+          "CC=gcc" >> $env:GITHUB_ENV
+          "CGO_ENABLED=1" >> $env:GITHUB_ENV
+          "CGO_LDFLAGS=-static" >> $env:GITHUB_ENV
+      - name: Install Wails CLI
+        run: |
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$(go env GOPATH)/bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Build frontend for Go embed
+        run: |
+          npm ci --prefix app/desktop/frontend
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build --prefix app/desktop/frontend
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test and vet on Windows
+        run: |
+          go test -count=1 -tags desktop,purego,static_link ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go vet -tags desktop,purego,static_link ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build Windows app and worker
+        working-directory: app/desktop
+        run: wails3 build -tags desktop,purego,static_link
+      - name: Install NSIS
+        run: choco install nsis --yes --no-progress
+      - name: Build per-user installer
+        run: ./scripts/package-windows.ps1
+      - name: Install, launch, and uninstall on the hosted Windows runner
+        shell: pwsh
+        run: |
+          $installer = Resolve-Path app/desktop/bin/Parakh-0.1.0-Setup.exe
+          Start-Process -FilePath $installer -ArgumentList "/S" -Wait
+          $installed = Join-Path $env:LOCALAPPDATA "Programs/Parakh/parakh.exe"
+          $worker = Join-Path $env:LOCALAPPDATA "Programs/Parakh/parakh-worker.exe"
+          if (-not (Test-Path $installed) -or -not (Test-Path $worker)) { throw "Installer did not install both application files." }
+          $process = Start-Process -FilePath $installed -PassThru
+          Start-Sleep -Seconds 6
+          if ($process.HasExited) { throw "Parakh exited during the launch smoke test." }
+          Stop-Process -Id $process.Id -Force
+          Start-Process -FilePath (Join-Path (Split-Path $installed) "Uninstall.exe") -ArgumentList "/S" -Wait
+          if (Test-Path $installed) { throw "Uninstaller left the application executable behind." }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parakh-windows-x64-installer
+          path: app/desktop/bin/Parakh-0.1.0-Setup.exe
+          if-no-files-found: error
+          retention-days: 7

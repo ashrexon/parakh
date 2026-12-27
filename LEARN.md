@@ -72,7 +72,7 @@ Office Open XML packages are ZIPs too. Parakh looks for macro projects, embedded
 
 ## Stage 6: desktop workflow, history, and reports
 
-The Wails window uses native file selection and operating-system file-drop events. The web UI sends only a path to the Go service; the existing worker still owns every byte read. It never calls a previewer or launches a selected file. Display text from a filename, archive entry, or stored result is inserted as text, not interpreted as HTML.
+The Wails window uses native file selection and operating-system file-drop events. The web UI sends only a path to the Go service; the existing worker still owns every byte read. The Wails task builds both the desktop executable and its `parakh-worker` sidecar into the same output directory. It never calls a previewer or launches a selected file. Display text from a filename, archive entry, or stored result is inserted as text, not interpreted as HTML.
 
 When a folder is selected, the parent enumerates names and file metadata only, skips links and special files, and checks each regular file separately through the worker. Folder traversal stops after 2,048 entries or five seconds; file checks stop after 100 files or two minutes. The interface reports skipped or unvisited items and does not invent a single folder-wide clean result. SQLite history retains up to 500 result records, including hashes and names, but not file bytes or the original full path. Users can remove entries or save a text report. The screen and report both warn that the current YARA-X rules are only a harmless EICAR test signature.
 
@@ -95,4 +95,28 @@ The desktop app now has a language selector and remembers the choice on this com
 3. Why should a missing translation fall back to neutral wording rather than a reassuring verdict?
 4. What does the locale parity test catch when someone adds a new screen label?
 5. Why should a fluent Hindi speaker review the wording even after the locale tests pass?
+
+## Stage 8: local folder watcher
+
+Parakh now watches the user’s `Downloads` folder when it exists and lets the user add or remove more folders. It checks only direct regular-file children, does not follow links, ignores common partial-download suffixes, and waits until file size and modification time match across three observations before sending a path to the existing worker. The watcher reads names and metadata only; the worker still owns file-content reads. Existing files are recorded as a baseline at startup rather than all being scanned again. Each polling pass processes at most 2,048 directory entries and schedules at most ten checks, so very busy or large folders can have delayed or explicitly unvisited items. The monitor runs only while Parakh is open, and Hindi status text plus watcher events are local.
+
+### Questions
+
+1. Why does the watcher wait for several unchanged file observations before asking the worker to check a download?
+2. Why does the watcher ignore shortcuts to folders and partial-download suffixes?
+3. Why are old files treated as a startup baseline instead of being scanned all at once?
+4. What should a user conclude when a watched folder reaches its entry limit?
+5. Why does the watcher send a path to the worker rather than reading file bytes itself?
+
+## Stage 9: installer, CI, and project guides
+
+The Windows installer is a per-user x64 NSIS package. It puts `parakh.exe` and `parakh-worker.exe` together under the user’s Programs folder, creates Start-menu shortcuts, and leaves local history and watch settings alone when uninstalled. It invokes the WebView2 Evergreen bootstrapper if needed, which can need internet access to install Microsoft’s runtime. The installer is not signed. GitHub Actions now describes Linux and Windows test/build jobs; its Windows job also builds the installer and attempts an install, launch, and uninstall smoke test on a fresh hosted runner. User, developer, and release-checklist docs describe usage, limits, build steps, and release blockers. These workflow definitions and scripts have not run on Windows in this environment, so they are not evidence that the installer works.
+
+### Questions
+
+1. Why does the installer place the worker next to the desktop executable?
+2. Why does uninstall leave Parakh’s local history and watched-folder settings in place?
+3. What network action can the WebView2 bootstrapper take, and why is it separate from checking user files?
+4. Why is an unsigned installer likely to produce a warning even if its code builds correctly?
+5. What evidence is still needed before the Windows install/run/uninstall requirement can be marked passed?
 

@@ -31,15 +31,10 @@ The Wails UI is a static local bundle. It does not load remote pages, fonts, scr
 | `cargo-c` | Produce the C header, pkg-config metadata, and static library consumed by cgo | MIT OR Apache-2.0 |
 | C compiler and pkg-config | Link the YARA-X C API into the worker | Toolchain-specific; not shipped by Parakh |
 | Node.js and npm | Install and bundle the local Wails frontend | Node.js MIT; npm Artistic-2.0 |
-| Wails CLI | Generate typed bindings and run/build/package the desktop app | MIT |
-| Windows WebView2 runtime | Render the Wails window on Windows | Microsoft runtime; supplied by Windows or installed separately |
+| Wails CLI | Generate typed bindings and run/build the desktop app | MIT |
+| NSIS 3 | Build the per-user Windows installer; Parakh uses the zlib compressor module | zlib/libpng license for NSIS core; compressor-specific terms are not used by this config |
+| Microsoft WebView2 Evergreen bootstrapper/runtime | Render the Wails window on Windows; installer invokes the bootstrapper if needed | Microsoft distribution component; see Microsoft's WebView2 distribution terms |
 
 Build tooling is not bundled as a runtime process. Linux builds use `cargo cinstall -p yara-x-capi --release --library-type staticlib`; Windows release builds must produce and link the matching Windows static library with a compatible C toolchain. `-tags static_link` is required for application builds. Vite 8 requires Node 20.19+ or 22.12+.
 
-## Deferred dependencies
-
-| Candidate | Purpose | Status |
-| --- | --- | --- |
-| Folder watcher | Watch Downloads and user-added folders | Not added; Stage 8 will evaluate a small cross-platform dependency and record its license before use |
-
-`go.mod`, `go.sum`, and `app/desktop/frontend/package-lock.json` pin application dependencies. The YARA-X source is pinned to the commit above, so its `Cargo.lock` controls Rust transitive versions. Before a distributable release, generate an SBOM and verify every Rust and npm transitive dependency's license and notices; the YARA-X engine and Wails CLI have larger build graphs than the direct application dependency list.
+`go.mod`, `go.sum`, and `app/desktop/frontend/package-lock.json` pin application dependencies. The YARA-X source is pinned to the commit above, so its `Cargo.lock` controls Rust transitive versions. Before a distributable release, generate an SBOM and verify every Rust, npm, WebView2, and packaging-tool dependency's license and notices; the YARA-X engine and Wails CLI have larger build graphs than the direct application dependency list. GitHub Actions tooling is build-only and is not shipped with Parakh.

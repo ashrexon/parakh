@@ -1,45 +1,46 @@
 # Parakh
 
-Parakh (परख, “to examine”) is planned as a local-first Windows file-checking assistant for people who should not have to interpret malware jargon. It explains warning signs and never labels a file safe.
+Parakh (परख, “to examine”) is a local-first file-triage app for people who should not have to interpret malware jargon. It explains warning signs and never labels a file safe.
 
-This repository is at an early development stage. It now includes a CLI and a Wails desktop prototype with local history, file/folder selection, drag-and-drop, technical details, and text reports. Do not use it as a security product or as a substitute for endpoint protection.
+This remains an early prototype, not a security product. Its bundled YARA-X rule is only a harmless EICAR test signature, so it does not provide broad malware detection. Do not use this build to check hostile files on a production workstation or as a substitute for endpoint protection.
 
-## Current stage
+## Current Build
 
-Stages 1-5 implement the CLI, bounded nested-ZIP inspection, program and active-file triage, isolated workers, Office/PDF checks, and YARA-X integration. Stage 6 adds the Wails desktop shell and local SQLite history. Folder selection checks each regular file through the worker, up to 100 files and a two-minute batch budget; traversal stops after 2,048 entries or five seconds. Links are not followed and every omitted item is disclosed. Stage 7 adds English and Hindi locale files for the interface, results, native dialogs, and reports. The bundled YARA-X rule is only a harmless test signature, so this is not broad malware detection. Windows worker and desktop runtime behavior remain unverified on Windows. Folder watching and installer packaging remain to come.
+The CLI, bounded archive and active-content checks, isolated worker, Wails desktop UI, local history, text reports, English/Hindi locales, and local folder watcher are implemented. Manual folder checks inspect up to 100 files and two minutes; traversal stops after 2,048 entries or five seconds. The watcher monitors direct children of Downloads and added folders while Parakh is open, waits for stable metadata, and reports limits instead of implying completion. The Wails task builds the app and matching worker sidecar together.
 
-## Build and test
+Stage 9 adds a per-user Windows installer definition, a packaging script, CI workflows, and product/developer/release guides. Those Windows installer and runtime checks are not yet validated on a Windows machine. The installer is unsigned.
 
-```sh
-export PKG_CONFIG_PATH=/path/to/yara-x/lib/pkgconfig
-go test -tags static_link ./...
-go vet -tags static_link ./...
-mkdir -p build
-go build -tags static_link -o build/parakh-worker ./cmd/worker
-go build -tags static_link -o build/parakh ./cmd/parakh
-./build/parakh --json ./path/to/file
-```
+## Build and Test
 
-The desktop frontend can be bundled with Node.js and npm:
+See [the developer guide](docs/DEVELOPER_GUIDE.md) for platform prerequisites. On Linux, with Go 1.26+, Node.js 22, Rust, `cargo-c`, a C compiler, `pkg-config`, GTK 4, and WebKitGTK 6 installed:
 
 ```sh
-cd app/desktop/frontend
-npm ci
-npm run build
-cd ../../..
-go test -tags desktop,purego,static_link ./...
-go build -tags desktop,purego,static_link -o build/parakh-desktop ./app/desktop
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
+cargo install cargo-c --locked
+./scripts/build-yara-x.sh
+export PKG_CONFIG_PATH="$PWD/.build/yara-x/lib/pkgconfig"
+export CGO_ENABLED=1
+go test -count=1 -tags desktop,purego,static_link ./...
+go vet -tags desktop,purego,static_link ./...
+(cd app/desktop && wails3 build -tags desktop,purego,static_link)
 ```
 
-Builds require Go 1.26+, cgo, pkg-config, a C compiler, and a matching YARA-X C API static library. Vite 8 also requires Node.js 20.19+ or 22.12+. `purego` is used here only for Wails' Linux build path; Windows builds use `-tags desktop,static_link` and require the Windows YARA-X static library and a compatible C toolchain. Parakh checks files in a separate worker and does not run, upload, or delete them. Windows worker and app behavior is not runtime-validated, the current YARA rule is only a test signature, and no installer exists. Read `STATUS.md` before using any build; do not use this prototype to check hostile files on a production workstation.
+The build writes `app/desktop/bin/parakh` and `app/desktop/bin/parakh-worker`. Keep the sidecar next to the desktop executable. Windows requires the matching Windows YARA-X C API and a compatible C toolchain; see the developer guide.
 
-## Project notes
+## Safety Notes
 
-- [PLAN.md](PLAN.md) is the readable project plan transcribed from the supplied DOCX.
-- [STATUS.md](STATUS.md) records completed work, test results, gaps, and human checks.
-- [LEARN.md](LEARN.md) explains each completed stage and includes review questions.
-- [DEPENDENCIES.md](DEPENDENCIES.md) records dependency purpose and license.
-- [SECURITY.md](SECURITY.md) explains responsible vulnerability reporting.
-- [LICENSE](LICENSE) is the Apache License 2.0; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) carries dependency notices.
-- [app/desktop](app/desktop) contains the Wails desktop shell and local frontend.
+- A result of `Couldn’t check` means the item is unchecked. Do not treat a timeout, crash, limit, unsupported feature, or skipped file as clean.
+- `No warning signs found` only describes the checks available in this prototype. Unknown threats can still be missed.
+- Parakh does not execute, preview, upload, or delete checked files.
+- Never add real malware to this repository. Use harmless fixtures.
+- Read [STATUS.md](STATUS.md) for verified work, known limitations, and required human checks.
 
+## Project Notes
+
+- [PLAN.md](PLAN.md): project plan.
+- [STATUS.md](STATUS.md): completed work, actual test logs, blockers, and human checks.
+- [LEARN.md](LEARN.md): simple explanations and five review questions for each stage.
+- [User guide](docs/USER_GUIDE.md), [developer guide](docs/DEVELOPER_GUIDE.md), and [release checklist](docs/RELEASE_CHECKLIST.md).
+- [DEPENDENCIES.md](DEPENDENCIES.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): dependency reasons and license notes.
+- [SECURITY.md](SECURITY.md): responsible vulnerability reporting.
+- [LICENSE](LICENSE): Apache License 2.0.
