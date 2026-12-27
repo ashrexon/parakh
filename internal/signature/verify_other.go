@@ -3,6 +3,8 @@
 
 package signature
 
-func verifyFile(string) State {
+import "os"
+
+func verifyOpenedFile(*os.File) State {
 	return Unavailable
 }

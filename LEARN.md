@@ -42,3 +42,17 @@ An archive containing a program beside an unsigned DLL gets “Don't open,” be
 4. Why is a shortcut inside a received archive treated more strongly than a standalone disk image?
 5. What should Parakh show if Windows signature verification cannot finish?
 
+## Stage 4: a separate worker (Linux prototype; Windows blocked)
+
+The command-line parent opens a read-only handle but never reads the file bytes. It hands that handle to a separate worker. On Linux, the worker applies address-space, CPU, and open-file limits; drops to UID 65534 when the parent is root; and installs a kernel seccomp policy that denies network sockets, new file opens, and program execution. A 60-second parent deadline kills a worker that does not finish. Missing, malformed, crashed, or timed-out worker output becomes “Couldn't check.” Tests check the real worker on harmless notes and nested ZIP data, make it attempt socket creation without connecting anywhere, and force the supervisor to kill a helper process.
+
+This is not yet the Windows worker required by the product plan. Windows currently fails closed rather than scan without an enforced no-network sandbox. A Windows AppContainer or equivalent, handle transfer, memory limits, and runtime tests must be completed before Stage 5 starts.
+
+### Questions
+
+1. Why can the parent pass an open handle without reading the file itself?
+2. What does seccomp deny, and why is a code comment alone not enough to prove that?
+3. Why does the worker need a memory limit as well as a time limit?
+4. Why is “Couldn't check” the right result when the worker crashes or times out?
+5. Why can’t the Linux worker test prove that the Windows product has no network access?
+

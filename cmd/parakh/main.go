@@ -6,9 +6,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"runtime"
 
 	"github.com/ashrexon/parakh/internal/scan"
+	"github.com/ashrexon/parakh/internal/worker"
 )
+
+var resolveWorkerPath = defaultWorkerPath
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -31,7 +36,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	result := scan.Analyze(flags.Arg(0))
+	result := worker.CheckPath(flags.Arg(0), resolveWorkerPath())
 	if *jsonOutput {
 		encoder := json.NewEncoder(stdout)
 		encoder.SetIndent("", "  ")
@@ -43,6 +48,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 		printHuman(stdout, result)
 	}
 	return exitCode(result.Verdict)
+}
+
+func defaultWorkerPath() string {
+	executable, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	name := "parakh-worker"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	return filepath.Join(filepath.Dir(executable), name)
 }
 
 func printHuman(w io.Writer, result scan.Result) {

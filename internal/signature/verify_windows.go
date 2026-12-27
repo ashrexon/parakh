@@ -4,6 +4,7 @@
 package signature
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"syscall"
@@ -50,12 +51,11 @@ type winTrustData struct {
 	SignatureSettings  uintptr
 }
 
-func verifyFile(path string) State {
-	filePath, err := syscall.UTF16PtrFromString(path)
-	if err != nil {
+func verifyOpenedFile(file *os.File) State {
+	if file == nil || file.Fd() == ^uintptr(0) {
 		return Unavailable
 	}
-	fileInfo := winTrustFileInfo{Size: uint32(unsafe.Sizeof(winTrustFileInfo{})), FilePath: filePath}
+	fileInfo := winTrustFileInfo{Size: uint32(unsafe.Sizeof(winTrustFileInfo{})), FileHandle: syscall.Handle(file.Fd())}
 	data := winTrustData{
 		Size:             uint32(unsafe.Sizeof(winTrustData{})),
 		UIChoice:         wtdUIChoiceNone,

@@ -4,13 +4,27 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/ashrexon/parakh/internal/scan"
 )
 
 func TestRunJSONPrintsMachineReadableResult(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows worker isolation is intentionally unavailable until its sandbox is implemented")
+	}
+	workerBinary := filepath.Join(t.TempDir(), "parakh-worker")
+	buildWorker := exec.Command("go", "build", "-o", workerBinary, "../worker")
+	if output, err := buildWorker.CombinedOutput(); err != nil {
+		t.Fatalf("build worker: %v\n%s", err, output)
+	}
+	previousWorkerPath := resolveWorkerPath
+	resolveWorkerPath = func() string { return workerBinary }
+	t.Cleanup(func() { resolveWorkerPath = previousWorkerPath })
+
 	path := filepath.Join(t.TempDir(), "note.txt")
 	if err := os.WriteFile(path, []byte("plain text"), 0o600); err != nil {
 		t.Fatal(err)

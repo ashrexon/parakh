@@ -27,12 +27,21 @@ func CheckFile(path string) State {
 		return Unavailable
 	}
 	defer f.Close()
+	return CheckOpenedFile(f)
+}
+
+// CheckOpenedFile reads a small PE header prefix from an existing handle and
+// asks the platform trust provider to validate that same handle if signed.
+func CheckOpenedFile(f *os.File) State {
+	if f == nil {
+		return Unavailable
+	}
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() < 0 {
 		return Unavailable
 	}
 	prefix := make([]byte, 0x8006)
-	n, readErr := io.ReadFull(f, prefix)
+	n, readErr := f.ReadAt(prefix, 0)
 	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
 		return Unavailable
 	}
@@ -43,7 +52,7 @@ func CheckFile(path string) State {
 	if !header.HasCertificateTable {
 		return Unsigned
 	}
-	return verifyFile(path)
+	return verifyOpenedFile(f)
 }
 
 // StateFromPEPrefix classifies certificate presence without claiming that a

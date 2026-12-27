@@ -82,6 +82,17 @@ func Analyze(path string) Result {
 		return couldNotCheck(result, "file-open-failed", "Parakh could not read this file.")
 	}
 	defer f.Close()
+	return AnalyzeOpened(name, f)
+}
+
+// AnalyzeOpened performs all content reads through an already-open file. The
+// worker owns the handle; the parent process only opens and transfers it.
+func AnalyzeOpened(name string, f *os.File) Result {
+	name = filepath.Base(name)
+	result := Result{FileName: name, Extension: strings.ToLower(filepath.Ext(name)), Reasons: []Reason{}}
+	if f == nil || name == "." || name == string(filepath.Separator) || name == "" {
+		return couldNotCheck(result, "invalid-input", "Parakh could not prepare this file for checking.")
+	}
 	openedInfo, err := f.Stat()
 	if err != nil || !openedInfo.Mode().IsRegular() {
 		return couldNotCheck(result, "file-changed", "The file changed while Parakh was preparing to check it.")
@@ -95,7 +106,7 @@ func Analyze(path string) Result {
 		maxPrefix = int(openedInfo.Size())
 	}
 	prefix := make([]byte, maxPrefix)
-	n, readErr := io.ReadFull(f, prefix)
+	n, readErr := f.ReadAt(prefix, 0)
 	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
 		return couldNotCheck(result, "file-read-failed", "Parakh could not finish reading this file.")
 	}
@@ -108,7 +119,7 @@ func Analyze(path string) Result {
 	if remainingLimit < 1 {
 		remainingLimit = 1
 	}
-	read, err := io.Copy(h, io.LimitReader(f, remainingLimit))
+	read, err := io.Copy(h, io.NewSectionReader(f, int64(n), remainingLimit))
 	if err != nil {
 		return couldNotCheck(result, "file-read-failed", "Parakh could not finish reading this file.")
 	}
@@ -128,7 +139,7 @@ func Analyze(path string) Result {
 		return analyzeArchive(result, f, openedInfo.Size())
 	}
 	if result.Detected.Kind == filetype.WindowsProgram && !namecheck.HasDocumentExtension(result.FileName) && !namecheck.LooksLikeDocumentPretendingToBeProgram(result.FileName) {
-		result.Signature = signature.CheckFile(path)
+		result.Signature = signature.CheckOpenedFile(f)
 	}
 	return decide(result)
 }

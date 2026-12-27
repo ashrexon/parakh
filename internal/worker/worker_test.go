@@ -1,0 +1,147 @@
+package worker
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/binary"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ashrexon/parakh/internal/scan"
+)
+
+func TestWorkerReadsOnlyThroughInheritedHandle(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the Linux worker sandbox is the only implemented platform sandbox")
+	}
+	workerPath := buildWorker(t)
+	root := t.TempDir()
+	plainPath := filepath.Join(root, "notes.txt")
+	if err := os.WriteFile(plainPath, []byte("A plain test note.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plainResult := CheckPath(plainPath, workerPath)
+	if plainResult.Verdict != scan.NoWarningSignsFound || plainResult.SHA256 == "" {
+		t.Fatalf("unexpected plain-file worker result: %#v", plainResult)
+	}
+	archivePath := filepath.Join(root, "received.zip")
+	if err := os.WriteFile(archivePath, nestedArchiveFixture(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	archiveResult := CheckPath(archivePath, workerPath)
+	if archiveResult.Verdict != scan.DontOpen {
+		t.Fatalf("unexpected nested-archive worker result: %#v", archiveResult)
+	}
+}
+
+func TestWorkerKernelDeniesNetworkSocketCreation(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the Linux seccomp network-denial test is platform-specific")
+	}
+	workerPath := buildWorker(t)
+	command := exec.Command(workerPath, "--test-network-denial")
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("network-denial probe: %v\n%s", err, output)
+	}
+	wantUID := sandboxIdentity()
+	if wantUID == "0" {
+		wantUID = "65534"
+	}
+	wantOutput := fmt.Sprintf("network denied; worker uid=%s", wantUID)
+	if strings.TrimSpace(string(output)) != wantOutput {
+		t.Fatalf("unexpected network probe output: %q", output)
+	}
+}
+
+func TestKilledWorkerReturnsCouldNotCheck(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the worker process supervisor test uses Linux handle inheritance")
+	}
+	path := filepath.Join(t.TempDir(), "input.txt")
+	if err := os.WriteFile(path, []byte("ordinary test input"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+
+	name := "input.txt"
+	result := checkOpenedFile(name, file, 50*time.Millisecond, func(ctx context.Context) *exec.Cmd {
+		command := exec.CommandContext(ctx, os.Args[0], "-test.run=TestWorkerTimeoutHelper")
+		command.Env = append(os.Environ(), "PARAKH_WORKER_TEST_SLEEP=1")
+		return command
+	})
+	if result.Verdict != scan.CouldNotCheck {
+		t.Fatalf("killed worker verdict = %q, want %q", result.Verdict, scan.CouldNotCheck)
+	}
+}
+
+func TestWorkerTimeoutHelper(t *testing.T) {
+	if os.Getenv("PARAKH_WORKER_TEST_SLEEP") != "1" {
+		return
+	}
+	time.Sleep(10 * time.Second)
+	os.Exit(0)
+}
+
+func buildWorker(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "parakh-worker")
+	command := exec.Command("go", "build", "-o", path, "../../cmd/worker")
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("build worker: %v\n%s", err, output)
+	}
+	return path
+}
+
+func nestedArchiveFixture(t *testing.T) []byte {
+	t.Helper()
+	var inner bytes.Buffer
+	innerWriter := zip.NewWriter(&inner)
+	member, err := innerWriter.Create("invoice.pdf.exe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := member.Write(harmlessPEFixture()); err != nil {
+		t.Fatal(err)
+	}
+	if err := innerWriter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var outer bytes.Buffer
+	outerWriter := zip.NewWriter(&outer)
+	member, err = outerWriter.Create("nested.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := member.Write(inner.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	if err := outerWriter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return outer.Bytes()
+}
+
+func harmlessPEFixture() []byte {
+	data := make([]byte, 0x200)
+	copy(data[:2], "MZ")
+	binary.LittleEndian.PutUint32(data[0x3c:0x40], 0x40)
+	copy(data[0x40:0x44], []byte{'P', 'E', 0, 0})
+	binary.LittleEndian.PutUint16(data[0x44:0x46], 0x8664)
+	binary.LittleEndian.PutUint16(data[0x54:0x56], 0xf0)
+	optional := 0x58
+	binary.LittleEndian.PutUint16(data[optional:optional+2], 0x20b)
+	binary.LittleEndian.PutUint32(data[optional+108:optional+112], 16)
+	return data
+}
