@@ -12,6 +12,7 @@ Last updated: 2026-12-28
 - Stage 3 harmless fixtures prove that a disguised program and a program beside an unsigned DLL in a ZIP return “Don't open”; scripts and shortcuts inside archives also return “Don't open”. Standalone unsigned programs, scripts, shortcuts, and disk images return “Be careful”.
 - Stage 4 Linux worker path: the parent passes a read-only file handle and does not read file contents; the worker drops to UID 65534 when started as root, applies memory/CPU/file-descriptor limits, denies network and further file-open/exec syscalls with seccomp, and is stopped after the 60-second wall-clock limit.
 - Stage 4 Linux tests prove nested-ZIP inspection happens in the worker, socket creation is denied, and a timed-out worker returns “Couldn't check”.
+- Stage 4 Windows worker implementation now opens a non-reparse read-only handle, starts the worker with a per-user AppContainer token with zero capabilities, applies a Job Object CPU/memory limit before releasing the worker request, and fails closed on setup errors. The network-denial test now exercises the child after containment is attached on both platforms.
 - Current file readers each completed a 10-minute harmless-input fuzz run without a crash: file-type detection, PE headers, bounded ZIP traversal, and the top-level read/hash path. Logs are saved under `test-results/fuzz-*-10m.txt`.
 - Files are read only. The CLI does not execute, open through another application, upload, or delete the target.
 - Stages 1-4 use no third-party dependencies.
@@ -29,6 +30,7 @@ Last updated: 2026-12-28
 - `go test -count=1 ./...` passed on Linux after Stage 4 worker work; output: `test-results/stage-04-go-test.txt`.
 - `go vet ./...` passed after Stage 4 worker work; output: `test-results/stage-04-go-vet.txt` (the real command emitted no diagnostics).
 - `GOOS=windows GOARCH=amd64 go build ./...` passed after Stage 4 worker work; output: `test-results/stage-04-windows-build.txt` (the real command emitted no diagnostics).
+- Current Stage 4 changes passed `go test -count=1 ./...`, `go vet ./...`, and a Windows amd64 cross-build; outputs: `test-results/stage-04-final-go-test.txt`, `test-results/stage-04-final-go-vet.txt`, and `test-results/stage-04-final-windows-build.txt`.
 - Windows `go test -c` builds passed for the CLI and worker test packages; outputs: `test-results/stage-04-windows-cmd-test-build.txt` and `test-results/stage-04-windows-worker-test-build.txt`. These are compile checks only, not Windows runtime tests.
 - Final `go test -count=1 ./...` and `go vet ./...` passed; outputs: `test-results/final-go-test.txt` and `test-results/final-go-vet.txt`.
 - Final Windows amd64 package and test cross-builds passed; outputs: `test-results/final-windows-build.txt`, `test-results/final-windows-cli-test-build.txt`, and `test-results/final-windows-worker-test-build.txt`. No Windows test binary was run.
@@ -36,8 +38,8 @@ Last updated: 2026-12-28
 
 ## Not done
 
-- Stage 4 Windows worker sandbox is blocked: restricted low-privilege process, enforced no-network access, memory limit, and runtime proof are not implemented. The Windows CLI deliberately returns “Couldn't check” instead of scanning without isolation.
-- Stage 5 is blocked on Stage 4: Office/PDF active-content checks and YARA-X must run inside the completed worker boundary.
+- Windows worker sandbox code is implemented and cross-compiles, but it is not runtime-validated on Windows. Stage 4 remains unverified for Windows until AppContainer, handle inheritance, network denial, CPU/memory limits, timeout and crash behavior are exercised on a real Windows machine.
+- Stage 5 is not started: Office/PDF active-content checks and YARA-X still need implementation inside the worker boundary.
 - Stage 6 is blocked on Stage 5 and the Windows worker: the Wails GUI, drag/drop, details, history, and reports are not started.
 - Stage 7 is blocked on Stage 6: English/Hindi locale files are not started.
 - Stage 8 is blocked on the desktop foundation: folder watching is not started.
@@ -47,8 +49,8 @@ Last updated: 2026-12-28
 ## Known problems and limitations
 
 - The CLI is an early build, not a complete scanner. PDF, Office, unsigned or unverified program cases, and unknown formats still return “Couldn't check” or a warning until later checks exist.
-- On Linux, ZIP decompression runs inside the worker. On Windows, the worker deliberately refuses to scan because sandboxing is missing. Do not treat this prototype as ready for hostile files on a production workstation.
-- The Windows Authenticode implementation cross-compiles but has not been run on Windows. The Windows worker launcher is deliberately unavailable until an AppContainer or equivalent no-network sandbox is implemented and tested. The Linux implementation does not satisfy the Windows product requirement.
+- On Linux, ZIP decompression runs inside the worker. The Windows AppContainer worker is implemented but not runtime-tested; do not treat the Windows build as ready for hostile files on a production workstation.
+- The Windows Authenticode and AppContainer worker implementations cross-compile but have not been run on Windows. Cross-compilation cannot establish that AppContainer startup, inherited handles, network denial, Job Object limits, or Authenticode behave correctly at runtime.
 - `GOAL.md` is not present in the repository or searched workspace. This work follows `PLAN.md` and the “DONE ONLY WHEN” criteria pasted in the conversation; requirements unique to the missing file cannot be verified.
 
 ## Done-only-when gate
@@ -58,7 +60,7 @@ Last updated: 2026-12-28
 - Nested `invoice.pdf.exe`: a harmless fixture returns “Don't open”.
 - Harmless program beside an unsigned DLL in a ZIP: returns “Don't open” in the scan tests.
 - ZIP bomb and killed worker: the worker integration test returns “Couldn't check” for a ZIP bomb; the supervisor test returns “Couldn't check” after killing a timed-out worker.
-- Worker network denial: proven by a Linux seccomp test only; Windows is blocked until its equivalent is implemented and tested.
+- Worker network denial: proven by a Linux seccomp test. The equivalent Windows AppContainer test is implemented and cross-compiles, but has not run on Windows.
 - Clean Windows app install/run/uninstall: not met; no desktop app or installer exists yet, and no Windows runtime is available here.
 - Filename and file-signature checks are triage signals, not malware detection.
 - Program signature verification of a PE in an archive is not performed because members are never written to disk; a present certificate table is reported as unverified and fails closed.
@@ -69,7 +71,7 @@ Last updated: 2026-12-28
 - Test false-positive rate against at least 500 ordinary office files.
 - Validate worker sandbox, network denial, app install/run/uninstall, and code signing on clean Windows machines before 1.0.
 - On Windows, runtime-test trusted, unsigned, invalid, and unavailable Authenticode cases, and verify no trust-provider network access.
-- Implement and test Windows worker file-handle transfer, AppContainer/no-network enforcement, memory limits, timeout handling, and crash handling before beginning Stage 5.
+- Runtime-test Windows worker file-handle transfer, AppContainer/no-network enforcement, memory/CPU limits, timeout handling, and crash handling on a clean Windows VM before release.
 - Review YARA rule-set licenses and verify signed rule updates before including or enabling rules.
 - Confirm employment/IP ownership permits publishing the project and ask the CA firm whether it can pilot-test.
 - Review the product name and trademark availability before public release.

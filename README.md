@@ -6,7 +6,7 @@ This repository is at an early development stage. The current implementation is 
 
 ## Current stage
 
-Stages 1-3 implement file signature identification, SHA-256, filename-trick checks, conservative verdict rules, JSON output, bounded nested-ZIP inspection without extracting files, PE signature handling, archive program/unsigned-DLL pairing, and initial script/shortcut/disk-image handling. A Linux worker prototype in Stage 4 reads only an inherited file handle, applies kernel-enforced network denial and resource limits, and fails closed on timeout. The Windows worker sandbox is not implemented; Windows builds deliberately return “Couldn't check” rather than scan without isolation. Office/PDF active content, GUI, translations, and watching are not implemented yet. Windows Authenticode code cross-compiles but has not yet been runtime-tested on Windows.
+Stages 1-3 implement file signature identification, SHA-256, filename-trick checks, conservative verdict rules, JSON output, bounded nested-ZIP inspection without extracting files, PE signature handling, archive program/unsigned-DLL pairing, and initial script/shortcut/disk-image handling. Stage 4 has a Linux seccomp worker and a Windows AppContainer/Job Object worker; both take a read-only file handle and fail closed on setup errors or timeouts. The Windows implementation cross-compiles but has not yet been runtime-tested on Windows. Office/PDF active-content checks, YARA-X, GUI, translations, and watching are still to come.
 
 ## Build and test
 
@@ -19,7 +19,7 @@ go build -o build/parakh ./cmd/parakh
 ./build/parakh --json ./path/to/file
 ```
 
-Parakh reads a file locally and does not run, upload, or delete it. Worker isolation is only implemented on Linux so far; inspect `STATUS.md` before using any build, and do not use this prototype to check hostile files on a production workstation.
+Parakh reads a file locally and does not run, upload, or delete it. Windows worker isolation is implemented but not runtime-validated; inspect `STATUS.md` before using any build, and do not use this prototype to check hostile files on a production workstation.
 
 ## Project notes
 

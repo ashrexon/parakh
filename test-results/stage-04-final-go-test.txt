@@ -1,0 +1,9 @@
+ok  	github.com/ashrexon/parakh/cmd/parakh	0.324s
+?   	github.com/ashrexon/parakh/cmd/worker	[no test files]
+ok  	github.com/ashrexon/parakh/internal/archivecheck	0.004s
+ok  	github.com/ashrexon/parakh/internal/filetype	0.014s
+ok  	github.com/ashrexon/parakh/internal/namecheck	0.007s
+ok  	github.com/ashrexon/parakh/internal/pecheck	0.006s
+ok  	github.com/ashrexon/parakh/internal/scan	0.011s
+ok  	github.com/ashrexon/parakh/internal/signature	0.002s
+ok  	github.com/ashrexon/parakh/internal/worker	0.895s

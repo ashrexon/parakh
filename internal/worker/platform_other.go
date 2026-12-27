@@ -14,8 +14,12 @@ func openInput(string) (*os.File, func(), error) {
 	return nil, nil, errSandboxUnavailable
 }
 
-func prepareChild(*exec.Cmd, *os.File) error {
-	return errSandboxUnavailable
+func prepareChild(*exec.Cmd, *os.File) (func(), error) {
+	return nil, errSandboxUnavailable
+}
+
+func containWorker(*os.Process) (func(), error) {
+	return nil, errSandboxUnavailable
 }
 
 func workerInputFile() (*os.File, error) {

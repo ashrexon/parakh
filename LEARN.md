@@ -42,11 +42,11 @@ An archive containing a program beside an unsigned DLL gets “Don't open,” be
 4. Why is a shortcut inside a received archive treated more strongly than a standalone disk image?
 5. What should Parakh show if Windows signature verification cannot finish?
 
-## Stage 4: a separate worker (Linux prototype; Windows blocked)
+## Stage 4: a separate worker (Linux seccomp; Windows AppContainer)
 
 The command-line parent opens a read-only handle but never reads the file bytes. It hands that handle to a separate worker. On Linux, the worker applies address-space, CPU, and open-file limits; drops to UID 65534 when the parent is root; and installs a kernel seccomp policy that denies network sockets, new file opens, and program execution. A 60-second parent deadline kills a worker that does not finish. Missing, malformed, crashed, or timed-out worker output becomes “Couldn't check.” Tests check the real worker on harmless notes, nested ZIP data, and an oversized ZIP; they make it attempt socket creation without connecting anywhere and force the supervisor to kill a helper process.
 
-This is not yet the Windows worker required by the product plan. Windows currently fails closed rather than scan without an enforced no-network sandbox. A Windows AppContainer or equivalent, handle transfer, memory limits, and runtime tests must be completed before Stage 5 starts.
+On Windows, the parent opens a read-only handle without following a reparse point, duplicates that handle for inheritance, and starts the worker with an AppContainer token that has no capabilities. The worker verifies its token before reading. The parent attaches the process to a Job Object with CPU, memory, and kill-on-close limits before it sends the request. Setup failures return “Couldn't check.” The Windows network test launches the diagnostic worker through the same containment path and releases it only after the job is assigned. This implementation cross-compiles here, but cannot be proven from a Linux host; it still needs a real Windows runtime pass.
 
 ### Questions
 
@@ -54,5 +54,5 @@ This is not yet the Windows worker required by the product plan. Windows current
 2. What does seccomp deny, and why is a code comment alone not enough to prove that?
 3. Why does the worker need a memory limit as well as a time limit?
 4. Why is “Couldn't check” the right result when the worker crashes or times out?
-5. Why can’t the Linux worker test prove that the Windows product has no network access?
+5. Why does Windows need a runtime AppContainer test even after its code cross-compiles?
 

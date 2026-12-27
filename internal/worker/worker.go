@@ -58,21 +58,40 @@ func checkOpenedFile(name string, file *os.File, timeout time.Duration, command 
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := command(ctx)
-	if err := prepareChild(cmd, file); err != nil {
+	cleanupChild, err := prepareChild(cmd, file)
+	if err != nil {
 		return failed(name, "Parakh could not isolate its checking worker.")
 	}
+	defer cleanupChild()
 
 	requestBytes, err := json.Marshal(request{Name: filepath.Base(name)})
 	if err != nil {
 		return failed(name, "Parakh could not prepare the worker request.")
 	}
-	cmd.Stdin = bytes.NewReader(requestBytes)
+	stdinReader, stdinWriter := io.Pipe()
+	cmd.Stdin = stdinReader
+	defer stdinReader.Close()
 	var stdout cappedBuffer
 	cmd.Stdout = &stdout
 	var stderr cappedBuffer
 	cmd.Stderr = &stderr
 
-	if err := cmd.Run(); err != nil {
+	if err := cmd.Start(); err != nil {
+		stdinWriter.Close()
+		return failed(name, "The checking worker could not be started.")
+	}
+	releaseContainment, containErr := containWorker(cmd.Process)
+	if containErr != nil {
+		_ = stdinWriter.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return failed(name, "Parakh could not apply the worker resource limits.")
+	}
+	_, writeErr := stdinWriter.Write(requestBytes)
+	_ = stdinWriter.Close()
+	waitErr := cmd.Wait()
+	releaseContainment()
+	if writeErr != nil || waitErr != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return failed(name, "The checking worker reached its time limit and was stopped.")
 		}

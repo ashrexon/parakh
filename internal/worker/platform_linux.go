@@ -42,13 +42,17 @@ func openInput(path string) (*os.File, func(), error) {
 	return file, func() { _ = file.Close() }, nil
 }
 
-func prepareChild(cmd *exec.Cmd, file *os.File) error {
+func prepareChild(cmd *exec.Cmd, file *os.File) (func(), error) {
 	cmd.ExtraFiles = []*os.File{file}
 	if cmd.Env == nil {
 		cmd.Env = []string{}
 	}
 	cmd.Env = append(cmd.Env, "PARAKH_INPUT_FD=3")
-	return nil
+	return func() {}, nil
+}
+
+func containWorker(*os.Process) (func(), error) {
+	return func() {}, nil
 }
 
 func workerInputFile() (*os.File, error) {

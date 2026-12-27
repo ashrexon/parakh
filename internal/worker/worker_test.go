@@ -5,7 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,22 +50,50 @@ func TestWorkerReadsOnlyThroughInheritedHandle(t *testing.T) {
 }
 
 func TestWorkerKernelDeniesNetworkSocketCreation(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("the Linux seccomp network-denial test is platform-specific")
-	}
 	workerPath := buildWorker(t)
-	command := exec.Command(workerPath, "--test-network-denial")
-	output, err := command.CombinedOutput()
+	inputPath := filepath.Join(t.TempDir(), "probe-input.txt")
+	if err := os.WriteFile(inputPath, []byte("harmless test input"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	input, err := os.Open(inputPath)
 	if err != nil {
-		t.Fatalf("network-denial probe: %v\n%s", err, output)
+		t.Fatal(err)
 	}
-	wantUID := sandboxIdentity()
-	if wantUID == "0" {
-		wantUID = "65534"
+	defer input.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, workerPath, "--test-network-denial")
+	cleanup, err := prepareChild(command, input)
+	if err != nil {
+		t.Fatalf("prepare network probe worker: %v", err)
 	}
-	wantOutput := fmt.Sprintf("network denied; worker uid=%s", wantUID)
-	if strings.TrimSpace(string(output)) != wantOutput {
-		t.Fatalf("unexpected network probe output: %q", output)
+	defer cleanup()
+	stdinReader, stdinWriter := io.Pipe()
+	command.Stdin = stdinReader
+	defer stdinReader.Close()
+	var output bytes.Buffer
+	command.Stdout = &output
+	var stderr bytes.Buffer
+	command.Stderr = &stderr
+	if err := command.Start(); err != nil {
+		t.Fatalf("start network probe worker: %v", err)
+	}
+	release, err := containWorker(command.Process)
+	if err != nil {
+		_ = command.Process.Kill()
+		_ = command.Wait()
+		t.Fatalf("contain network probe worker: %v", err)
+	}
+	_, writeErr := stdinWriter.Write([]byte{'1'})
+	_ = stdinWriter.Close()
+	waitErr := command.Wait()
+	release()
+	if writeErr != nil || waitErr != nil {
+		t.Fatalf("network-denial probe failed: write=%v wait=%v output=%q stderr=%q", writeErr, waitErr, output.String(), stderr.String())
+	}
+	if !strings.HasPrefix(strings.TrimSpace(output.String()), "network denied; worker ") {
+		t.Fatalf("unexpected network probe output: %q", output.String())
 	}
 }
 
@@ -105,6 +133,9 @@ func TestWorkerTimeoutHelper(t *testing.T) {
 func buildWorker(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "parakh-worker")
+	if runtime.GOOS == "windows" {
+		path += ".exe"
+	}
 	command := exec.Command("go", "build", "-o", path, "../../cmd/worker")
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("build worker: %v\n%s", err, output)
