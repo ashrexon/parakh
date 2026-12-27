@@ -56,6 +56,10 @@ button { font: inherit; }
 .workspace { grid-column: 2; min-width: 0; padding: 0 clamp(28px, 5.3vw, 82px); }
 .topbar { min-height: 78px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(139, 153, 133, .14); }
 .topbar-brand { display: flex; align-items: baseline; gap: 12px; }
+.topbar-tools { display: flex; align-items: center; gap: 22px; }
+.language-control { display: flex; align-items: center; gap: 8px; color: #829080; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
+.language-control select { border: 1px solid rgba(139, 153, 133, .2); border-radius: 5px; padding: 7px 9px; color: #d9ded8; background: #151a16; font: inherit; font-size: 11px; letter-spacing: .02em; text-transform: none; }
+.language-control select:focus-visible { outline: 2px solid #88b87f; outline-offset: 2px; }
 .wordmark { font-size: 12px; font-weight: 800; letter-spacing: .22em; }
 .brand-language { color: var(--quiet); font: 15px/1 Georgia, serif; }
 .local-badge { display: flex; align-items: center; gap: 9px; color: #9ea99a; font-size: 11px; letter-spacing: .04em; }
@@ -234,6 +238,9 @@ h1, h2, p { margin-top: 0; }
 @media (max-width: 560px) {
   .workspace { padding-inline: 17px; }
   .topbar { min-height: 63px; }
+  .topbar-tools { gap: 10px; }
+  .language-control { gap: 5px; font-size: 8px; }
+  .language-control select { padding: 6px; }
   .local-badge { font-size: 9px; }
   .page { padding-top: 31px; }
   .page-heading { align-items: start; margin-bottom: 24px; }

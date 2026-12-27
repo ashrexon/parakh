@@ -1,5 +1,7 @@
 import { Events } from "@wailsio/runtime";
 import { DesktopService } from "../bindings/github.com/ashrexon/parakh/app/desktop";
+import en from "../../../../locales/en.json";
+import hi from "../../../../locales/hi.json";
 import "./style.css";
 
 const app = document.querySelector(".app-frame");
@@ -10,13 +12,33 @@ const toast = document.querySelector("#toast");
 let activeRecordID = 0;
 let busy = false;
 let toastTimer;
+let language = localStorage.getItem("parakh.language") === "hi" ? "hi" : "en";
+let lastResponse;
+let lastCheckedAt;
+let lastBatch;
 
-const verdictText = {
-  dont_open: "Don’t open",
-  be_careful: "Be careful",
-  could_not_check: "Couldn’t check",
-  no_warning_signs_found: "No warning signs found",
-};
+const catalogs = { en, hi };
+
+function t(key, values = {}) {
+  let message = catalogs[language][key] || catalogs.en[key] || key;
+  for (const [name, value] of Object.entries(values)) message = message.replaceAll(`{${name}}`, String(value));
+  return message;
+}
+
+function applyLocale() {
+  document.documentElement.lang = language;
+  document.title = t("app.title");
+  document.querySelector("#language-select").value = language;
+  document.querySelectorAll("[data-i18n]").forEach((node) => { node.textContent = t(node.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-aria]").forEach((node) => { node.setAttribute("aria-label", t(node.dataset.i18nAria)); });
+  document.querySelectorAll("[data-i18n-title]").forEach((node) => { node.title = t(node.dataset.i18nTitle); });
+  if (lastBatch) showBatch(lastBatch);
+  else if (lastResponse) showResult(lastResponse, lastCheckedAt);
+  refreshRecent();
+  if (document.querySelector("#history-page").classList.contains("is-visible")) showHistory();
+}
+
+const verdictText = (verdict) => t(`verdict.${verdict || "could_not_check"}`);
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -33,21 +55,22 @@ function showToast(message, alert = false) {
   toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 3600);
 }
 
-function setBusy(value, label = "Checking…") {
+function setBusy(value, label = t("action.checkingFile")) {
   busy = value;
   app.classList.toggle("busy", value);
   const choose = document.querySelector("#choose-file");
   choose.disabled = value;
+  document.querySelector("#language-select").disabled = value;
   choose.querySelector(".button-icon").textContent = value ? "···" : "↗";
   document.querySelector("#choose-folder").disabled = value;
   if (value) {
     resultCard.className = "result-card verdict-could_not_check";
     resultCard.dataset.pending = "true";
-    document.querySelector("#result-label").textContent = "IN PROGRESS";
+    document.querySelector("#result-label").textContent = t("result.inProgress");
     document.querySelector("#result-time").textContent = "";
     document.querySelector("#verdict-title").textContent = label;
-    document.querySelector("#result-file").textContent = "The file is being checked in a separate worker.";
-    document.querySelector("#result-message").textContent = "Please wait. If a check cannot finish, Parakh will say so instead of showing a clean result.";
+    document.querySelector("#result-file").textContent = t("result.pendingFile");
+    document.querySelector("#result-message").textContent = t("result.pendingMessage");
     document.querySelector("#reason-list").replaceChildren();
     document.querySelector("#batch-results").replaceChildren();
     document.querySelector("#batch-results").classList.add("is-hidden");
@@ -67,9 +90,9 @@ function setBusy(value, label = "Checking…") {
 function makeLocalFailure(message) {
   return {
     result: {
-      file_name: "Selected file",
+      file_name: t("result.selectedFile"),
       verdict: "could_not_check",
-      message: "Couldn’t check this file. The app could not complete the request to its checking worker.",
+      message: t("summary.could_not_check"),
       reasons: [{ code: "worker-failed", message }],
       checks_complete_for_type: false,
     },
@@ -79,36 +102,39 @@ function makeLocalFailure(message) {
 
 function showResult(response, checkedAt = new Date(), preserveBatch = false) {
   const result = response.result;
+  lastResponse = response;
+  lastCheckedAt = checkedAt;
   delete resultCard.dataset.pending;
-  const title = verdictText[result.verdict] || verdictText.could_not_check;
+  const title = verdictText(result.verdict);
   resultCard.className = `result-card verdict-${result.verdict}`;
   resultCard.classList.remove("is-hidden");
-  document.querySelector("#result-label").textContent = "CHECK RESULT";
+  document.querySelector("#result-label").textContent = t("result.checkResult");
   document.querySelector("#result-time").textContent = checkedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   document.querySelector("#verdict-title").textContent = title;
-  document.querySelector("#result-file").textContent = result.file_name || "Selected file";
-  document.querySelector("#result-message").textContent = result.message || "Couldn't check this file. The result was incomplete.";
+  document.querySelector("#result-file").textContent = result.file_name || t("result.selectedFile");
+  document.querySelector("#result-message").textContent = t(`summary.${result.verdict || "could_not_check"}`);
   document.querySelector("#verdict-mark").textContent = result.verdict === "dont_open" ? "!" : result.verdict === "be_careful" ? "?" : result.verdict === "no_warning_signs_found" ? "·" : "×";
   const reasonList = document.querySelector("#reason-list");
   reasonList.replaceChildren();
-  for (const reason of result.reasons || []) reasonList.append(el("li", "", reason.message || reason.code || "A warning signal was reported."));
+  for (const reason of result.reasons || []) reasonList.append(el("li", "", translatedReason(reason, result)));
   const batchList = document.querySelector("#batch-results");
   if (!preserveBatch) {
     batchList.replaceChildren();
     batchList.classList.add("is-hidden");
   }
-  resultNotice.textContent = response.notice || "";
-  resultNotice.classList.toggle("is-hidden", !response.notice);
+  resultNotice.textContent = response.notice_code ? translateNotice(response) : (response.notice || "");
+  resultNotice.classList.toggle("is-hidden", !response.notice_code && !response.notice);
   activeRecordID = response.history_id || 0;
   document.querySelector("#report-button").classList.toggle("is-hidden", !activeRecordID);
-  details.setAttribute("aria-label", `Technical details for ${result.file_name || "the checked file"}`);
+  details.setAttribute("aria-label", `${t("result.technicalDetails")} · ${result.file_name || t("result.selectedFile")}`);
   details.replaceChildren();
-  addDetail(details, "Detected type", result.detected_type?.label ? `${result.detected_type.label} · ${result.detected_type.confidence || ""}` : "Not identified");
-  addDetail(details, "SHA-256", result.sha256 || "Unavailable", true);
-  addDetail(details, "Signature", result.signature || "Not assessed");
-  addDetail(details, "Checks", result.checks_complete_for_type ? "Required checks completed" : "One or more checks were incomplete");
-  if (result.archive_entries) addDetail(details, "Archive contents", `${result.archive_entries} entries · ${formatBytes(result.archive_unpacked_bytes || 0)} expanded`);
-  if (result.rule_matches?.length) addDetail(details, "Local rule matches", result.rule_matches.join(", "), true);
+  const type = typeTranslation(result.detected_type);
+  addDetail(details, t("result.detectedType"), type ? `${type.label} · ${type.confidence}` : t("result.notIdentified"));
+  addDetail(details, "SHA-256", result.sha256 || t("result.hashUnavailable"), true);
+  addDetail(details, t("result.signature"), signatureTranslation(result.signature));
+  addDetail(details, t("result.checks"), result.checks_complete_for_type ? t("result.complete") : t("result.incomplete"));
+  if (result.archive_entries) addDetail(details, t("result.archiveContents"), t("result.entriesExpanded", { count: result.archive_entries, size: formatBytes(result.archive_unpacked_bytes || 0) }));
+  if (result.rule_matches?.length) addDetail(details, t("result.localMatches"), result.rule_matches.join(", "), true);
   const toggle = document.querySelector("#details-toggle");
   toggle.setAttribute("aria-expanded", "false");
   setDetailsToggle(false);
@@ -118,33 +144,76 @@ function showResult(response, checkedAt = new Date(), preserveBatch = false) {
 
 function setDetailsToggle(expanded) {
   const toggle = document.querySelector("#details-toggle");
-  toggle.replaceChildren(document.createTextNode(expanded ? "Hide technical details " : "Show technical details "), el("span", "", expanded ? "−" : "＋"));
+  toggle.replaceChildren(document.createTextNode(`${t(expanded ? "result.hideDetails" : "result.showDetails")} `), el("span", "", expanded ? "−" : "＋"));
+}
+
+function translatedReason(reason, result) {
+  const code = reason?.code || "generic";
+  const values = {};
+  if (code === "yara-x-match") values.matches = result.rule_matches?.join(", ") || "";
+  return t(`reason.${code}`, values);
+}
+
+function translateNotice(response) {
+  const values = { count: response.results?.length || 0, skipped: response.skipped || 0 };
+  return t(`notice.${response.notice_code}`, values);
+}
+
+function typeTranslation(info) {
+  if (!info?.kind) return null;
+  const keyByKind = {
+    "pdf-document": "pdf_document", "ole-document": "ole_document", "zip-archive": "zip_archive",
+    "7z-archive": "seven_zip", "rar-archive": "rar_archive", "gzip-archive": "gzip_archive",
+    "png-image": "png_image", "jpeg-image": "jpeg_image", "gif-image": "gif_image",
+    "windows-shortcut": "shortcut", "iso-image": "iso_image", "elf-program": "elf_program",
+    "macho-program": "macho_program", "windows-program": "windows_program", "text-script": "script",
+    "plain-text": "plain_text", unknown: info.label?.startsWith("possible") ? "unknown_program" : "unknown",
+  };
+  const key = keyByKind[info.kind];
+  if (!key) return null;
+  return { label: t(`type.${key}`), confidence: confidenceTranslation(info.confidence) };
+}
+
+function confidenceTranslation(value) {
+  const keys = { signature: "signature", "PE signature": "pe", "MZ header only": "mz", "interpreter line": "interpreter", "text content and extension": "textExtension", "text heuristic": "text", none: "none" };
+  return t(`details.confidence.${keys[value] || "none"}`);
+}
+
+function signatureTranslation(value) {
+  if (!value) return t("result.notAssessed");
+  const keys = { trusted: "signatureTrusted", unsigned: "signatureUnsigned", invalid: "signatureInvalid", unavailable: "signatureUnavailable", present_but_not_verified: "signaturePresentUnverified" };
+  return t(`result.${keys[value] || "notAssessed"}`);
 }
 
 function showBatch(batch) {
+  lastBatch = batch;
   const results = Array.isArray(batch?.results) ? batch.results : [];
   if (results.length === 0) {
-    const failure = makeLocalFailure(batch?.notice || "No regular files were available to check.");
+    const failure = makeLocalFailure(batch?.notice_code ? translateNotice(batch) : t("batch.noFiles"));
     showResult(failure);
+    if (batch?.notice_code) {
+      resultNotice.textContent = translateNotice(batch);
+      resultNotice.classList.remove("is-hidden");
+    }
     return;
   }
   showResult(results[results.length - 1]);
   const notice = document.querySelector("#result-notice");
-  if (batch.notice) {
-    notice.textContent = batch.notice;
+  if (batch.notice_code || batch.notice) {
+    notice.textContent = batch.notice_code ? translateNotice(batch) : batch.notice;
     notice.classList.remove("is-hidden");
   }
   if (results.length < 2) return;
   const list = document.querySelector("#batch-results");
   list.classList.remove("is-hidden");
-  list.append(el("p", "batch-heading", `${results.length} SEPARATE FILE RESULTS · SELECT AN ITEM TO REVIEW`));
+  list.append(el("p", "batch-heading", t("batch.heading", { count: results.length })));
   for (const response of results) {
     const item = document.createElement("button");
     item.type = "button";
     item.className = "batch-item";
     item.append(
-      el("span", "batch-name", response.result?.file_name || "Checked file"),
-      el("span", `batch-verdict ${response.result?.verdict || "could_not_check"}`, verdictText[response.result?.verdict] || verdictText.could_not_check),
+      el("span", "batch-name", response.result?.file_name || t("batch.checkedFile")),
+      el("span", `batch-verdict ${response.result?.verdict || "could_not_check"}`, verdictText(response.result?.verdict)),
     );
     item.addEventListener("click", () => showResult(response, new Date(), true));
     list.append(item);
@@ -165,16 +234,17 @@ function formatBytes(value) {
 
 async function chooseAndCheck() {
   if (busy) return;
-  setBusy(true, "Choose a file…");
+  lastBatch = null;
+  setBusy(true, t("action.chooseFile"));
   try {
-    const response = await DesktopService.ChooseAndCheck();
+    const response = await DesktopService.ChooseAndCheck(language);
     if (response?.result) {
       showResult(response);
       await refreshRecent();
     }
   } catch {
-    showResult(makeLocalFailure("The native file chooser or checking worker could not complete."));
-    showToast("Parakh couldn’t complete that check.", true);
+    showResult(makeLocalFailure("native file chooser or checking worker failed"));
+    showToast(t("toast.checkFailed"), true);
   } finally {
     setBusy(false);
   }
@@ -183,36 +253,38 @@ async function chooseAndCheck() {
 async function checkDropped(paths) {
   if (busy || !Array.isArray(paths) || paths.length === 0) return;
   if (paths.length > 10) {
-    showToast("Choose up to 10 files at a time.", true);
+    showToast(t("toast.tooManyFiles"), true);
     return;
   }
+  lastBatch = null;
   for (let index = 0; index < paths.length; index += 1) {
     if (typeof paths[index] !== "string") continue;
-    setBusy(true, paths.length > 1 ? `Checking ${index + 1} of ${paths.length}…` : "Checking file…");
+    setBusy(true, paths.length > 1 ? t("action.checkingCount", { current: index + 1, total: paths.length }) : t("action.checkingFile"));
     try {
       const response = await DesktopService.CheckTarget(paths[index]);
       if (response?.results) showBatch(response);
-      else showResult(makeLocalFailure("The worker did not provide a complete response."));
+      else showResult(makeLocalFailure("worker response was incomplete"));
     } catch {
-      showResult(makeLocalFailure("The checking worker could not complete the request."));
+      showResult(makeLocalFailure("checking worker failed"));
     } finally {
       setBusy(false);
       await refreshRecent();
     }
   }
-  if (paths.length > 1) showToast(`Finished checking ${paths.length} separate items. Review each entry in history.`);
+  if (paths.length > 1) showToast(t("toast.finishedFiles", { count: paths.length }));
 }
 
 async function chooseFolderAndCheck() {
   if (busy) return;
-  setBusy(true, "Choose a folder…");
+  lastBatch = null;
+  setBusy(true, t("action.chooseFolder"));
   try {
-    const response = await DesktopService.ChooseFolderAndCheck();
+    const response = await DesktopService.ChooseFolderAndCheck(language);
     if (response?.results) showBatch(response);
     await refreshRecent();
   } catch {
-    showResult(makeLocalFailure("The folder chooser or checking worker could not complete."));
-    showToast("Parakh couldn’t complete that folder check.", true);
+    showResult(makeLocalFailure("folder chooser or checking worker failed"));
+    showToast(t("toast.checkFailed"), true);
   } finally {
     setBusy(false);
   }
@@ -222,15 +294,15 @@ function renderRecent(records) {
   const list = document.querySelector("#recent-list");
   list.replaceChildren();
   if (!records.length) {
-    list.append(el("div", "empty-row", "Your recent checks will appear here."));
+    list.append(el("div", "empty-row", t("recent.empty")));
     return;
   }
   for (const record of records.slice(0, 4)) {
     const row = el("div", "recent-row");
     row.append(
-      el("span", "recent-file", record.result?.file_name || "Checked file"),
+      el("span", "recent-file", record.result?.file_name || t("batch.checkedFile")),
       el("span", "recent-date", formatDate(record.created_at)),
-      el("span", `verdict-pill ${record.result?.verdict || "could_not_check"}`, verdictText[record.result?.verdict] || verdictText.could_not_check),
+      el("span", `verdict-pill ${record.result?.verdict || "could_not_check"}`, verdictText(record.result?.verdict)),
     );
     list.append(row);
   }
@@ -241,19 +313,19 @@ async function refreshRecent() {
     renderRecent(await DesktopService.History());
   } catch {
     const list = document.querySelector("#recent-list");
-    list.replaceChildren(el("div", "empty-row", "Local history is unavailable. A check can still run without being saved."));
+    list.replaceChildren(el("div", "empty-row", t("recent.unavailable")));
   }
 }
 
 async function showHistory() {
   setPage("history");
   const list = document.querySelector("#history-list");
-  list.replaceChildren(el("div", "empty-row", "Loading local history…"));
+  list.replaceChildren(el("div", "empty-row", t("history.loading")));
   try {
     const records = await DesktopService.History();
     renderHistory(records);
   } catch {
-    list.replaceChildren(el("div", "empty-row", "Local history could not be loaded. You can still check files from the main screen."));
+    list.replaceChildren(el("div", "empty-row", t("history.unavailable")));
   }
 }
 
@@ -261,34 +333,35 @@ function renderHistory(records) {
   const list = document.querySelector("#history-list");
   list.replaceChildren();
   if (!records.length) {
-    list.append(el("div", "empty-row", "No checks have been saved on this device yet."));
+    list.append(el("div", "empty-row", t("history.empty")));
     return;
   }
   for (const record of records) {
     const row = el("article", "history-row");
     const main = el("div", "history-main");
-    main.append(el("h2", "history-name", record.result?.file_name || "Checked file"), el("p", "history-summary", record.result?.message || "Result details unavailable."));
+    main.append(el("h2", "history-name", record.result?.file_name || t("batch.checkedFile")), el("p", "history-summary", t(`summary.${record.result?.verdict || "could_not_check"}`)));
     row.append(main, el("time", "history-date", formatDate(record.created_at)));
     const actions = el("div", "history-actions");
-    const review = el("button", "small-action", "Review");
+    const review = el("button", "small-action", t("history.review"));
     review.type = "button";
     review.addEventListener("click", () => {
+      lastBatch = null;
       showResult({ result: record.result, history_id: record.id, history_saved: true }, new Date(record.created_at));
       setPage("home");
     });
-    const report = el("button", "small-action", "Report");
+    const report = el("button", "small-action", t("history.report"));
     report.type = "button";
     report.addEventListener("click", () => exportReport(record.id));
-    const remove = el("button", "small-action remove", "Remove");
+    const remove = el("button", "small-action remove", t("history.remove"));
     remove.type = "button";
-    remove.setAttribute("aria-label", `Remove history for ${record.result?.file_name || "checked file"}`);
+    remove.setAttribute("aria-label", t("history.removeAria", { file: record.result?.file_name || t("batch.checkedFile") }));
     remove.addEventListener("click", async () => {
       try {
         await DesktopService.DeleteHistory(record.id);
         await showHistory();
         await refreshRecent();
       } catch {
-        showToast("That history entry could not be removed.", true);
+        showToast(t("toast.removeFailed"), true);
       }
     });
     actions.append(review, report, remove);
@@ -299,8 +372,8 @@ function renderHistory(records) {
 
 function formatDate(value) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Date unavailable";
-  return date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  if (Number.isNaN(date.getTime())) return t("history.dateUnavailable");
+  return date.toLocaleString(language === "hi" ? "hi-IN" : "en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 function setPage(page) {
@@ -310,10 +383,10 @@ function setPage(page) {
 
 async function exportReport(id) {
   try {
-    const savedAs = await DesktopService.ExportReport(id);
-    if (savedAs) showToast(`Report saved as ${savedAs}.`);
+    const savedAs = await DesktopService.ExportReport(id, language);
+    if (savedAs) showToast(t("toast.reportSaved", { file: savedAs }));
   } catch {
-    showToast("The text report could not be saved.", true);
+    showToast(t("toast.reportFailed"), true);
   }
 }
 
@@ -329,7 +402,13 @@ document.querySelector("#details-toggle").addEventListener("click", (event) => {
   details.classList.toggle("is-hidden", expanded);
 });
 document.querySelector("#report-button").addEventListener("click", () => exportReport(activeRecordID));
+document.querySelector("#language-select").addEventListener("change", (event) => {
+  language = event.currentTarget.value === "hi" ? "hi" : "en";
+  localStorage.setItem("parakh.language", language);
+  applyLocale();
+});
 Events.On("parakh:files-dropped", (event) => checkDropped(event.data));
-Events.On("parakh:drop-rejected", (event) => showToast(event.data || "Choose up to 10 files at a time.", true));
+Events.On("parakh:drop-rejected", () => showToast(t("toast.tooManyFiles"), true));
 
+applyLocale();
 refreshRecent();

@@ -18,14 +18,14 @@ export function CheckTarget(path: string): $CancellablePromise<appcore$0.BatchRe
     });
 }
 
-export function ChooseAndCheck(): $CancellablePromise<appcore$0.CheckResponse> {
-    return $Call.ByID(3021519595).then(($result: any) => {
+export function ChooseAndCheck(language: string): $CancellablePromise<appcore$0.CheckResponse> {
+    return $Call.ByID(3021519595, language).then(($result: any) => {
         return $$createType1($result);
     });
 }
 
-export function ChooseFolderAndCheck(): $CancellablePromise<appcore$0.BatchResponse> {
-    return $Call.ByID(448900999).then(($result: any) => {
+export function ChooseFolderAndCheck(language: string): $CancellablePromise<appcore$0.BatchResponse> {
+    return $Call.ByID(448900999, language).then(($result: any) => {
         return $$createType0($result);
     });
 }
@@ -34,8 +34,8 @@ export function DeleteHistory(id: number): $CancellablePromise<void> {
     return $Call.ByID(1596851034, id);
 }
 
-export function ExportReport(id: number): $CancellablePromise<string> {
-    return $Call.ByID(3068985677, id);
+export function ExportReport(id: number, language: string): $CancellablePromise<string> {
+    return $Call.ByID(3068985677, id, language);
 }
 
 export function History(): $CancellablePromise<history$0.Record[]> {

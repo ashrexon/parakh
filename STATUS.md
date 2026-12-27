@@ -18,6 +18,7 @@ Last updated: 2026-12-28
 - Stage 5 scans the root file and each decompressed ZIP member through a bounded visitor without extracting members to disk. The EICAR rule is tested on a plain harmless fixture and a compressed ZIP member.
 - Stage 6 desktop workflow: Wails v3 window, native file/folder pickers, file-drop events, per-file folder scans with traversal/time caps, local bounded SQLite history, deletion, and text report export. All file contents still go through the worker; the UI does not read or launch targets.
 - Stage 6 frontend and Wails desktop bundle builds passed on Linux. This proves compilation only, not visual interaction or Windows runtime behavior.
+- Stage 7 English/Hindi locale files drive the desktop UI, verdict summaries, reason explanations, file-type/signature labels, folder notices, native dialog prompts, and text reports. The chosen language is stored locally; no translation service is used.
 - File-type detection, PE headers, bounded ZIP traversal, Office package inspection, PDF inspection, and the top-level scan path each completed a 10-minute harmless-input fuzz run without a crash. Logs are saved under `test-results/fuzz-*-10m.txt`.
 - Files are read only. The CLI does not execute, open through another application, upload, or delete the target.
 - Stages 1-4 use no third-party Go dependencies. Stage 5 adds pinned YARA-X Go/C API and protobuf dependencies; licenses and build notes are in `DEPENDENCIES.md` and `THIRD_PARTY_NOTICES.md`.
@@ -38,6 +39,7 @@ Last updated: 2026-12-28
 - Current Stage 4 changes passed `go test -count=1 ./...`, `go vet ./...`, and a Windows amd64 cross-build; outputs: `test-results/stage-04-final-go-test.txt`, `test-results/stage-04-final-go-vet.txt`, and `test-results/stage-04-final-windows-build.txt`.
 - Stage 5 passed Go 1.27.5 `go test -tags static_link -count=1 ./...` and `go vet -tags static_link ./...` on Linux with the YARA-X C API built from the pinned upstream commit; outputs are saved as `test-results/stage-05-go-test.txt` and `test-results/stage-05-go-vet.txt`.
 - Stage 6 passed `go test -count=1 -tags desktop,purego,static_link ./...`, `go vet -tags desktop,purego,static_link ./...`, the frontend production build, a direct desktop Go build, and `wails3 build -tags desktop,purego,static_link` on Linux. Outputs: `test-results/stage-06-go-test.txt`, `test-results/stage-06-go-vet.txt`, `test-results/stage-06-frontend-build.txt`, `test-results/stage-06-desktop-build.txt`, and `test-results/stage-06-wails-build.txt`.
+- Stage 7 passed `go test -count=1 -tags desktop,purego,static_link ./...`, `go vet -tags desktop,purego,static_link ./...`, the frontend production build, and the Wails desktop build on Linux. Outputs: `test-results/stage-07-go-test.txt`, `test-results/stage-07-go-vet.txt`, `test-results/stage-07-frontend-build.txt`, and `test-results/stage-07-wails-build.txt`.
 - Windows `go test -c` builds passed for the CLI and worker test packages; outputs: `test-results/stage-04-windows-cmd-test-build.txt` and `test-results/stage-04-windows-worker-test-build.txt`. These are compile checks only, not Windows runtime tests.
 - Final `go test -count=1 ./...` and `go vet ./...` passed; outputs: `test-results/final-go-test.txt` and `test-results/final-go-vet.txt`.
 - Final Windows amd64 package and test cross-builds passed; outputs: `test-results/final-windows-build.txt`, `test-results/final-windows-cli-test-build.txt`, and `test-results/final-windows-worker-test-build.txt`. No Windows test binary was run.
@@ -49,7 +51,7 @@ Last updated: 2026-12-28
 - Stage 5 implementation is partial: the engine and active-content checks are integrated, but the bundled YARA-X rules only detect the harmless EICAR test string. A reviewed, appropriately licensed, signed-update-capable production rule corpus is not included.
 - Stage 5 remains incomplete for release: a reviewed, licensed production YARA rule corpus and authenticated signed-rule update mechanism are not included. The EICAR-only engine path is test coverage, not broad detection. Desktop work can proceed, but must expose this limit clearly and cannot be called a complete scanner.
 - Stage 6 implementation and Linux builds are complete. Windows runtime behavior, native file-drop interaction, and clean-machine install/run/uninstall remain unverified because this environment has no Windows runtime; installer work is Stage 9.
-- Stage 7 is not started: English/Hindi locale files and complete UI/result translations remain to be built.
+- Stage 7 implementation and builds are complete. Native-speaker review of the Hindi wording remains a release check.
 - Stage 8 is not started: Downloads and user-added folder watching remain to be built.
 - Stage 9 is not started: installer, CI, and release-ready user/developer docs remain to be built.
 - Windows build, install, run, and uninstall validation.

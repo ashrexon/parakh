@@ -21,7 +21,7 @@ func TestCheckFileStoresOnlyResultAndBuildsReport(t *testing.T) {
 		if worker != "worker" || path != "/private/user/Downloads/invoice.pdf.exe" {
 			t.Fatalf("unexpected arguments: %q %q", path, worker)
 		}
-		return scan.Result{FileName: "invoice.pdf.exe", SHA256: "abc123", Verdict: scan.DontOpen, Message: "Don't open this file.\nFORGED REPORT LINE", Reasons: []scan.Reason{{Code: "name-trick", Message: "The name is misleading.\nFORGED REASON"}}}
+		return scan.Result{FileName: "invoice.pdf.exe", SHA256: "abc123", Verdict: scan.DontOpen, Message: "Don't open this file.\nFORGED REPORT LINE", Reasons: []scan.Reason{{Code: "document-name-before-active-extension", Message: "The name is misleading.\nFORGED REASON"}}}
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -30,12 +30,16 @@ func TestCheckFileStoresOnlyResultAndBuildsReport(t *testing.T) {
 	if err != nil || !response.HistorySaved || response.Result.Verdict != scan.DontOpen {
 		t.Fatalf("check response = %#v, err=%v", response, err)
 	}
-	report, err := service.ReportText(response.HistoryID)
+	report, err := service.ReportText(response.HistoryID, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(report, "/private/user") || !strings.Contains(report, "SHA-256: abc123") || !strings.Contains(report, "Don't open") || strings.Contains(report, "\nFORGED") {
+	if strings.Contains(report, "/private/user") || !strings.Contains(report, "SHA-256: abc123") || !strings.Contains(report, "Verdict: Don’t open") || strings.Contains(report, "\nFORGED") {
 		t.Fatalf("report missing privacy or verdict property: %s", report)
+	}
+	hindi, err := service.ReportText(response.HistoryID, "hi")
+	if err != nil || !strings.Contains(hindi, "परख फ़ाइल जाँच रिपोर्ट") || !strings.Contains(hindi, "न खोलें") || strings.Contains(hindi, "DON'T OPEN") {
+		t.Fatalf("Hindi report was not localized: %s (err=%v)", hindi, err)
 	}
 }
 
@@ -71,7 +75,7 @@ func TestCheckTargetScansFolderItemsSeparatelyAndWithinCap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(batch.Results) != 2 || batch.Limited || !strings.Contains(batch.Notice, "Each file has its own result") {
+	if len(batch.Results) != 2 || batch.Limited || batch.NoticeCode != "folder-results" || !strings.Contains(batch.Notice, "Each file has its own result") {
 		t.Fatalf("folder batch = %#v", batch)
 	}
 	seen := map[string]bool{}

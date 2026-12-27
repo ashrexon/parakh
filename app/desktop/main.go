@@ -14,6 +14,7 @@ import (
 	"github.com/ashrexon/parakh/internal/appcore"
 	"github.com/ashrexon/parakh/internal/history"
 	"github.com/ashrexon/parakh/internal/worker"
+	"github.com/ashrexon/parakh/locales"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
@@ -109,12 +110,12 @@ type DesktopService struct {
 	core *appcore.Service
 }
 
-func (s *DesktopService) ChooseAndCheck() (appcore.CheckResponse, error) {
+func (s *DesktopService) ChooseAndCheck(language string) (appcore.CheckResponse, error) {
 	app := application.Get()
 	if app == nil {
 		return appcore.CheckResponse{}, errors.New("Parakh's native file chooser is unavailable")
 	}
-	path, err := app.Dialog.OpenFile().SetTitle("Choose one file to check").PromptForSingleSelection()
+	path, err := app.Dialog.OpenFile().SetTitle(locales.Text(language, "dialog.chooseFileTitle")).PromptForSingleSelection()
 	if err != nil {
 		return appcore.CheckResponse{}, fmt.Errorf("choose file: %w", err)
 	}
@@ -124,12 +125,12 @@ func (s *DesktopService) ChooseAndCheck() (appcore.CheckResponse, error) {
 	return s.core.CheckFile(path)
 }
 
-func (s *DesktopService) ChooseFolderAndCheck() (appcore.BatchResponse, error) {
+func (s *DesktopService) ChooseFolderAndCheck(language string) (appcore.BatchResponse, error) {
 	app := application.Get()
 	if app == nil {
 		return appcore.BatchResponse{}, errors.New("Parakh's folder chooser is unavailable")
 	}
-	path, err := app.Dialog.OpenFile().SetTitle("Choose a folder to check").CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection()
+	path, err := app.Dialog.OpenFile().SetTitle(locales.Text(language, "dialog.chooseFolderTitle")).CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection()
 	if err != nil {
 		return appcore.BatchResponse{}, fmt.Errorf("choose folder: %w", err)
 	}
@@ -151,12 +152,12 @@ func (s *DesktopService) DeleteHistory(id int64) error {
 	return s.core.DeleteHistory(id)
 }
 
-func (s *DesktopService) ExportReport(id int64) (string, error) {
+func (s *DesktopService) ExportReport(id int64, language string) (string, error) {
 	app := application.Get()
 	if app == nil {
 		return "", errors.New("Parakh's save dialog is unavailable")
 	}
-	text, err := s.core.ReportText(id)
+	text, err := s.core.ReportText(id, language)
 	if err != nil {
 		return "", err
 	}
@@ -164,7 +165,7 @@ func (s *DesktopService) ExportReport(id int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path, err := app.Dialog.SaveFile().SetMessage("Choose where to save the Parakh report.").SetFilename(filename).AddFilter("Text report", "*.txt").PromptForSingleSelection()
+	path, err := app.Dialog.SaveFile().SetMessage(locales.Text(language, "dialog.reportSaveTitle")).SetFilename(filename).AddFilter(locales.Text(language, "dialog.reportFilter"), "*.txt").PromptForSingleSelection()
 	if err != nil || path == "" {
 		return "", err
 	}

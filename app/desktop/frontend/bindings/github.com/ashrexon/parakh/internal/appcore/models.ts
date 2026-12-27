@@ -12,6 +12,7 @@ import * as scan$0 from "../scan/models.js";
 export class BatchResponse {
     "results": CheckResponse[];
     "notice"?: string;
+    "notice_code"?: string;
     "skipped": number;
     "limited": boolean;
 

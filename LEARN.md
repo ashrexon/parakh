@@ -84,3 +84,15 @@ When a folder is selected, the parent enumerates names and file metadata only, s
 4. Why does local history omit the original full path and file bytes?
 5. Why must the EICAR-only coverage warning appear in both the interface and exported reports?
 
+## Stage 7: English and Hindi locale files
+
+The desktop app now has a language selector and remembers the choice on this computer. English and Hindi strings live in `locales/en.json` and `locales/hi.json`; the same files are embedded by Go for native dialogs and reports, and bundled into the frontend at build time. Verdict names, summaries, file-type labels, reason codes, folder-limit notices, history actions, picker prompts, and exported text reports use the selected language. File names, hashes, and rule names remain as data rather than being translated. The locale test requires both files to have the same non-empty keys. The Hindi wording is an initial product translation and still needs review by fluent users before release.
+
+### Questions
+
+1. Why are finding explanations translated by stable reason code instead of translating the English sentence returned by a scanner?
+2. Why does the app keep file names and hashes unchanged when the language changes?
+3. Why should a missing translation fall back to neutral wording rather than a reassuring verdict?
+4. What does the locale parity test catch when someone adds a new screen label?
+5. Why should a fluent Hindi speaker review the wording even after the locale tests pass?
+

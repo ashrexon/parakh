@@ -6,7 +6,7 @@ This repository is at an early development stage. It now includes a CLI and a Wa
 
 ## Current stage
 
-Stages 1-5 implement the CLI, bounded nested-ZIP inspection, program and active-file triage, isolated workers, Office/PDF checks, and YARA-X integration. Stage 6 adds the Wails desktop shell and local SQLite history. Folder selection checks each regular file through the worker, up to 100 files and a two-minute batch budget; traversal stops after 2,048 entries or five seconds. Links are not followed and every omitted item is disclosed. The bundled YARA-X rule is only a harmless test signature, so this is not broad malware detection. Windows worker and desktop runtime behavior remain unverified on Windows. Hindi, folder watching, and installer packaging remain to come.
+Stages 1-5 implement the CLI, bounded nested-ZIP inspection, program and active-file triage, isolated workers, Office/PDF checks, and YARA-X integration. Stage 6 adds the Wails desktop shell and local SQLite history. Folder selection checks each regular file through the worker, up to 100 files and a two-minute batch budget; traversal stops after 2,048 entries or five seconds. Links are not followed and every omitted item is disclosed. Stage 7 adds English and Hindi locale files for the interface, results, native dialogs, and reports. The bundled YARA-X rule is only a harmless test signature, so this is not broad malware detection. Windows worker and desktop runtime behavior remain unverified on Windows. Folder watching and installer packaging remain to come.
 
 ## Build and test
 

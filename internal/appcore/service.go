@@ -10,8 +10,10 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/ashrexon/parakh/internal/filetype"
 	"github.com/ashrexon/parakh/internal/history"
 	"github.com/ashrexon/parakh/internal/scan"
+	"github.com/ashrexon/parakh/locales"
 )
 
 type CheckFunc func(path, workerPath string) scan.Result
@@ -37,10 +39,11 @@ type CheckResponse struct {
 }
 
 type BatchResponse struct {
-	Results []CheckResponse `json:"results"`
-	Notice  string          `json:"notice,omitempty"`
-	Skipped int             `json:"skipped"`
-	Limited bool            `json:"limited"`
+	Results    []CheckResponse `json:"results"`
+	Notice     string          `json:"notice,omitempty"`
+	NoticeCode string          `json:"notice_code,omitempty"`
+	Skipped    int             `json:"skipped"`
+	Limited    bool            `json:"limited"`
 }
 
 func New(store *history.Store, workerPath string, check CheckFunc) (*Service, error) {
@@ -128,10 +131,13 @@ func (s *Service) checkFolder(root string) (BatchResponse, error) {
 	}
 	if len(paths) == 0 {
 		if response.Limited {
+			response.NoticeCode = "folder-no-file-limited"
 			response.Notice = "The folder traversal limit was reached before Parakh found a regular file. No clean result was produced."
 		} else if response.Skipped > 0 {
+			response.NoticeCode = "folder-no-file-skipped"
 			response.Notice = "No regular files were available to check. Some folder items could not be inspected."
 		} else {
+			response.NoticeCode = "folder-empty"
 			response.Notice = "No regular files were found in this folder."
 		}
 		return response, nil
@@ -150,10 +156,13 @@ func (s *Service) checkFolder(root string) (BatchResponse, error) {
 		response.Results = append(response.Results, result)
 	}
 	if response.Limited {
+		response.NoticeCode = "folder-limit"
 		response.Notice = fmt.Sprintf("The folder limit was reached. Parakh checked %d items and did not check the rest; treat the folder as incomplete.", len(response.Results))
 	} else if response.Skipped > 0 {
+		response.NoticeCode = "folder-skipped"
 		response.Notice = fmt.Sprintf("Parakh checked %d regular files and skipped %d links, special, or unreadable items. This folder check is incomplete.", len(response.Results), response.Skipped)
 	} else {
+		response.NoticeCode = "folder-results"
 		response.Notice = fmt.Sprintf("Parakh checked %d files separately. Each file has its own result; this is not one verdict for the folder.", len(response.Results))
 	}
 	return response, nil
@@ -185,7 +194,7 @@ func (s *Service) DeleteHistory(id int64) error {
 	return s.store.Delete(id)
 }
 
-func (s *Service) ReportText(id int64) (string, error) {
+func (s *Service) ReportText(id int64, language string) (string, error) {
 	if s.store == nil {
 		return "", errors.New("local history is unavailable")
 	}
@@ -195,32 +204,80 @@ func (s *Service) ReportText(id int64) (string, error) {
 	}
 	result := record.Result
 	var report strings.Builder
-	fmt.Fprintln(&report, "PARAKH FILE CHECK REPORT")
+	fmt.Fprintln(&report, locales.Text(language, "report.title"))
 	fmt.Fprintln(&report, "========================")
-	fmt.Fprintf(&report, "Checked: %s\n", record.CreatedAt.UTC().Format("2006-01-02 15:04:05 UTC"))
-	fmt.Fprintf(&report, "File name: %s\n", reportLine(result.FileName))
-	fmt.Fprintf(&report, "Verdict: %s\n", scan.HumanVerdict(result.Verdict))
-	fmt.Fprintf(&report, "Summary: %s\n", reportLine(result.Message))
+	fmt.Fprintf(&report, "%s: %s\n", locales.Text(language, "report.checked"), record.CreatedAt.UTC().Format("2006-01-02 15:04:05 UTC"))
+	fmt.Fprintf(&report, "%s: %s\n", locales.Text(language, "report.fileName"), reportLine(result.FileName))
+	fmt.Fprintf(&report, "%s: %s\n", locales.Text(language, "report.verdict"), locales.Text(language, "verdict."+string(result.Verdict)))
+	fmt.Fprintf(&report, "%s: %s\n", locales.Text(language, "report.summary"), locales.Text(language, "summary."+string(result.Verdict)))
 	if result.Detected.Label != "" {
-		fmt.Fprintf(&report, "Detected type: %s (%s)\n", result.Detected.Label, result.Detected.Confidence)
+		fmt.Fprintf(&report, "%s: %s (%s)\n", locales.Text(language, "report.detectedType"), localizedDetectedType(language, result.Detected), localizedConfidence(language, result.Detected.Confidence))
 	}
 	if result.SHA256 != "" {
 		fmt.Fprintf(&report, "SHA-256: %s\n", result.SHA256)
 	}
-	fmt.Fprintf(&report, "Checks complete for type: %t\n", result.ChecksReady)
-	fmt.Fprintln(&report, "\nReasons")
+	fmt.Fprintf(&report, "%s: %s\n", locales.Text(language, "report.checksComplete"), localizedYesNo(language, result.ChecksReady))
+	fmt.Fprintln(&report, "\n"+locales.Text(language, "report.reasons"))
 	for _, reason := range result.Reasons {
-		fmt.Fprintf(&report, "- %s\n", reportLine(reason.Message))
+		fmt.Fprintf(&report, "- %s\n", reportLine(localizedReason(language, reason, result)))
 	}
 	if len(result.ArchiveItems) > 0 {
-		fmt.Fprintln(&report, "\nArchive items")
+		fmt.Fprintln(&report, "\n"+locales.Text(language, "report.archiveItems"))
 		for _, item := range result.ArchiveItems {
-			fmt.Fprintf(&report, "- %s: %s\n", reportLine(item.Name), scan.HumanVerdict(item.Verdict))
+			fmt.Fprintf(&report, "- %s: %s\n", reportLine(item.Name), locales.Text(language, "verdict."+string(item.Verdict)))
 		}
 	}
-	fmt.Fprintln(&report, "\nCoverage note: this early build includes only a harmless YARA-X test signature, not broad malware-signature coverage.")
-	fmt.Fprintln(&report, "This report records the checks Parakh completed. It is not a guarantee that a file is harmless. Parakh does not replace endpoint protection.")
+	fmt.Fprintln(&report, "\n"+locales.Text(language, "report.coverage"))
+	fmt.Fprintln(&report, locales.Text(language, "report.disclaimer"))
 	return report.String(), nil
+}
+
+func localizedReason(language string, reason scan.Reason, result scan.Result) string {
+	text := locales.Text(language, "reason."+reason.Code)
+	if reason.Code == "yara-x-match" {
+		text = strings.ReplaceAll(text, "{matches}", strings.Join(result.RuleMatches, ", "))
+	}
+	return text
+}
+
+func localizedType(language string, kind filetype.Kind) string {
+	keys := map[filetype.Kind]string{
+		filetype.PDFDocument: "pdf_document", filetype.OLEDocument: "ole_document", filetype.ZIPArchive: "zip_archive",
+		filetype.SevenZip: "seven_zip", filetype.RARArchive: "rar_archive", filetype.GZIPArchive: "gzip_archive",
+		filetype.PNGImage: "png_image", filetype.JPEGImage: "jpeg_image", filetype.GIFImage: "gif_image",
+		filetype.Shortcut: "shortcut", filetype.ISOImage: "iso_image", filetype.ELFProgram: "elf_program",
+		filetype.MachOProgram: "macho_program", filetype.WindowsProgram: "windows_program", filetype.Script: "script",
+		filetype.PlainText: "plain_text", filetype.Unknown: "unknown",
+	}
+	if key, ok := keys[kind]; ok {
+		return locales.Text(language, "type."+key)
+	}
+	return locales.Text(language, "type.unknown")
+}
+
+func localizedDetectedType(language string, detected filetype.Info) string {
+	if detected.Kind == filetype.Unknown && strings.HasPrefix(strings.ToLower(detected.Label), "possible") {
+		return locales.Text(language, "type.unknown_program")
+	}
+	return localizedType(language, detected.Kind)
+}
+
+func localizedConfidence(language, confidence string) string {
+	keys := map[string]string{
+		"signature": "signature", "PE signature": "pe", "MZ header only": "mz", "interpreter line": "interpreter",
+		"text content and extension": "textExtension", "text heuristic": "text", "none": "none",
+	}
+	if key, ok := keys[confidence]; ok {
+		return locales.Text(language, "details.confidence."+key)
+	}
+	return locales.Text(language, "details.confidence.none")
+}
+
+func localizedYesNo(language string, value bool) string {
+	if value {
+		return locales.Text(language, "report.yes")
+	}
+	return locales.Text(language, "report.no")
 }
 
 func (s *Service) ReportFilenameForID(id int64) (string, error) {
