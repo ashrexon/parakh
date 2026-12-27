@@ -157,6 +157,15 @@ h1, h2, p { margin-top: 0; }
 .verdict-pill.dont_open { border-color: #704440; color: #ff9387; background: rgba(83, 37, 33, .32); }
 .verdict-pill.be_careful { border-color: #705d37; color: #efc778; background: rgba(80, 61, 29, .28); }
 .verdict-pill.could_not_check { border-color: #464b55; color: #b3bdc8; background: rgba(48, 53, 64, .28); }
+.watch-section { margin-top: 34px; padding-top: 23px; border-top: 1px solid var(--line); }
+.watch-head { align-items: center; }
+.watch-head .button { min-height: 31px; padding: 7px 10px; font-size: 9px; }
+.watch-status { margin: 2px 0 12px; color: #839080; font-size: 10px; line-height: 1.5; }
+.watch-list { border-top: 1px solid var(--line-soft); }
+.watch-folder-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; border-bottom: 1px solid var(--line-soft); }
+.watch-folder-name { min-width: 0; overflow: hidden; color: #d4dad1; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.watch-remove { flex: 0 0 auto; border: 0; padding: 5px 0 5px 8px; color: #84917e; background: transparent; font-size: 9px; cursor: pointer; }
+.watch-remove:hover { color: #dca79b; }
 
 .result-card { margin-top: 17px; padding: 20px 22px; border: 1px solid #374136; background: linear-gradient(140deg, rgba(27, 34, 27, .97), rgba(17, 21, 18, .97)); animation: page-enter .28s ease both; }
 .result-card.is-hidden, .is-hidden { display: none !important; }

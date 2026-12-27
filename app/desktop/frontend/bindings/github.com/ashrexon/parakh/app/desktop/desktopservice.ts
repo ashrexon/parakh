@@ -12,6 +12,10 @@ import * as appcore$0 from "../../internal/appcore/models.js";
 // @ts-ignore: Unused imports
 import * as history$0 from "../../internal/history/models.js";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
 export function CheckTarget(path: string): $CancellablePromise<appcore$0.BatchResponse> {
     return $Call.ByID(1305347594, path).then(($result: any) => {
         return $$createType0($result);
@@ -30,6 +34,10 @@ export function ChooseFolderAndCheck(language: string): $CancellablePromise<appc
     });
 }
 
+export function ChooseWatchFolder(language: string): $CancellablePromise<void> {
+    return $Call.ByID(3068645839, language);
+}
+
 export function DeleteHistory(id: number): $CancellablePromise<void> {
     return $Call.ByID(1596851034, id);
 }
@@ -44,8 +52,19 @@ export function History(): $CancellablePromise<history$0.Record[]> {
     });
 }
 
+export function RemoveWatchFolder(path: string): $CancellablePromise<void> {
+    return $Call.ByID(4289507684, path);
+}
+
+export function WatchState(): $CancellablePromise<$models.WatchState> {
+    return $Call.ByID(2424389901).then(($result: any) => {
+        return $$createType4($result);
+    });
+}
+
 // Private type creation functions
 const $$createType0 = appcore$0.BatchResponse.createFrom;
 const $$createType1 = appcore$0.CheckResponse.createFrom;
 const $$createType2 = history$0.Record.createFrom;
 const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = $models.WatchState.createFrom;

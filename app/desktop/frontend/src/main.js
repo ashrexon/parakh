@@ -35,6 +35,7 @@ function applyLocale() {
   if (lastBatch) showBatch(lastBatch);
   else if (lastResponse) showResult(lastResponse, lastCheckedAt);
   refreshRecent();
+  refreshWatchState();
   if (document.querySelector("#history-page").classList.contains("is-visible")) showHistory();
 }
 
@@ -317,6 +318,59 @@ async function refreshRecent() {
   }
 }
 
+async function refreshWatchState() {
+  try {
+    renderWatchState(await DesktopService.WatchState());
+  } catch {
+    renderWatchState({ active: false, folders: [] });
+  }
+}
+
+function renderWatchState(state) {
+  const list = document.querySelector("#watch-list");
+  const status = document.querySelector("#watch-status");
+  const add = document.querySelector("#watch-add");
+  list.replaceChildren();
+  add.disabled = !state?.active;
+  status.textContent = t(state?.active ? "watch.active" : "watch.inactive");
+  if (!state?.folders?.length) {
+    list.append(el("div", "empty-row", t("watch.empty")));
+    return;
+  }
+  for (const folder of state.folders) {
+    const row = el("div", "watch-folder-row");
+    const name = folderDisplayName(folder.path);
+    row.append(el("span", "watch-folder-name", name));
+    const remove = el("button", "watch-remove", t("watch.remove"));
+    remove.type = "button";
+    remove.setAttribute("aria-label", t("watch.removeAria", { folder: name }));
+    remove.addEventListener("click", async () => {
+      try {
+        await DesktopService.RemoveWatchFolder(folder.path);
+        await refreshWatchState();
+      } catch {
+        showToast(t("watch.removeFailed"), true);
+      }
+    });
+    row.append(remove);
+    list.append(row);
+  }
+}
+
+function folderDisplayName(path) {
+  const parts = String(path || "").split(/[\\/]/).filter(Boolean);
+  return parts.at(-1) || t("watch.title");
+}
+
+async function addWatchFolder() {
+  try {
+    await DesktopService.ChooseWatchFolder(language);
+    await refreshWatchState();
+  } catch {
+    showToast(t("watch.addFailed"), true);
+  }
+}
+
 async function showHistory() {
   setPage("history");
   const list = document.querySelector("#history-list");
@@ -402,6 +456,7 @@ document.querySelector("#details-toggle").addEventListener("click", (event) => {
   details.classList.toggle("is-hidden", expanded);
 });
 document.querySelector("#report-button").addEventListener("click", () => exportReport(activeRecordID));
+document.querySelector("#watch-add").addEventListener("click", addWatchFolder);
 document.querySelector("#language-select").addEventListener("change", (event) => {
   language = event.currentTarget.value === "hi" ? "hi" : "en";
   localStorage.setItem("parakh.language", language);
@@ -409,6 +464,20 @@ document.querySelector("#language-select").addEventListener("change", (event) =>
 });
 Events.On("parakh:files-dropped", (event) => checkDropped(event.data));
 Events.On("parakh:drop-rejected", () => showToast(t("toast.tooManyFiles"), true));
+Events.On("parakh:watch-result", (event) => {
+  const response = event.data;
+  if (!response?.result) {
+    showToast(t("watch.worker-failed"), true);
+    return;
+  }
+  const verdict = response.result.verdict || "could_not_check";
+  const alert = verdict !== "no_warning_signs_found";
+  showToast(t("watch.checked", { file: response.result.file_name || t("batch.checkedFile"), verdict: verdictText(verdict) }), alert);
+  refreshRecent();
+  if (document.querySelector("#history-page").classList.contains("is-visible")) showHistory();
+});
+Events.On("parakh:watch-notice", (event) => showToast(t(`watch.${event.data}`), true));
+Events.On("parakh:watch-error", (event) => showToast(t(`watch.${event.data}`), true));
 
 applyLocale();
 refreshRecent();

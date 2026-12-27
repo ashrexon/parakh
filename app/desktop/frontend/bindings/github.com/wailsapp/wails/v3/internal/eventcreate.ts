@@ -6,13 +6,19 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as appcore$0 from "../../../../ashrexon/parakh/internal/appcore/models.js";
+
 function configure() {
     Object.freeze(Object.assign($Create.Events, {
         "parakh:files-dropped": $$createType0,
+        "parakh:watch-result": $$createType1,
     }));
 }
 
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = appcore$0.CheckResponse.createFrom;
 
 configure();

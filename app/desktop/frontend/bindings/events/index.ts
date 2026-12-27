@@ -18,3 +18,18 @@ export const ParakhDropRejected = "parakh:drop-rejected";
  */
 export const ParakhFilesDropped = "parakh:files-dropped";
 
+/**
+ * Name of the custom event "parakh:watch-error".
+ */
+export const ParakhWatchError = "parakh:watch-error";
+
+/**
+ * Name of the custom event "parakh:watch-notice".
+ */
+export const ParakhWatchNotice = "parakh:watch-notice";
+
+/**
+ * Name of the custom event "parakh:watch-result".
+ */
+export const ParakhWatchResult = "parakh:watch-result";
+

@@ -5,11 +5,18 @@
 // @ts-ignore: Unused imports
 import type { Events } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import type * as appcore$0 from "../../../../ashrexon/parakh/internal/appcore/models.js";
+
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
             "parakh:drop-rejected": string;
             "parakh:files-dropped": string[];
+            "parakh:watch-error": string;
+            "parakh:watch-notice": string;
+            "parakh:watch-result": appcore$0.CheckResponse;
         }
     }
 }

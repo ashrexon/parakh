@@ -1,0 +1,14 @@
+
+> parakh-desktop@0.1.0 build
+> vite build --mode production
+
+vite v8.4.6 building client environment for production...
+transforming...
+✓ 45 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                 10.77 kB │ gzip:  3.13 kB
+dist/assets/index-DFyDG4TT.css  19.74 kB │ gzip:  5.47 kB
+dist/assets/index-BhLRpiem.js   79.86 kB │ gzip: 22.92 kB
+
+✓ built in 266ms

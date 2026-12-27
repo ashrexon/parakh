@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashrexon/parakh/internal/appcore"
 	"github.com/ashrexon/parakh/internal/history"
+	"github.com/ashrexon/parakh/internal/watch"
 	"github.com/ashrexon/parakh/internal/worker"
 	"github.com/ashrexon/parakh/locales"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -42,19 +43,52 @@ func run() error {
 		}
 		return err
 	}
+	var watcher *watch.Manager
+	service := &DesktopService{core: core}
 	app := application.New(application.Options{
 		Name:        "Parakh",
 		Description: "A local file-checking assistant that explains warning signs before you open a file.",
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(frontend),
 		},
-		Services: []application.Service{application.NewService(&DesktopService{core: core})},
+		Services: []application.Service{application.NewService(service)},
 		OnShutdown: func() {
+			if watcher != nil {
+				watcher.Close()
+			}
 			if store != nil {
 				_ = store.Close()
 			}
 		},
 	})
+	configDir, configErr := os.UserConfigDir()
+	homeDir, homeErr := os.UserHomeDir()
+	var watchErr error
+	if configErr != nil {
+		watchErr = configErr
+	} else if homeErr != nil {
+		watchErr = homeErr
+	} else {
+		watcher, watchErr = watch.Open(filepath.Join(configDir, "Parakh", "watch-folders.json"), filepath.Join(homeDir, "Downloads"), func(path string) {
+			response, err := core.CheckFile(path)
+			if err != nil {
+				app.Event.Emit("parakh:watch-error", "watch-worker-failed")
+				return
+			}
+			app.Event.Emit("parakh:watch-result", response)
+		}, func(code string) {
+			app.Event.Emit("parakh:watch-notice", code)
+		})
+	}
+	if watchErr != nil {
+		log.Printf("Folder watching is unavailable: %v", watchErr)
+	} else if watcher != nil {
+		service.watcher = watcher
+		if err := watcher.Start(); err != nil {
+			log.Printf("Folder watching could not start: %v", err)
+			service.watcher = nil
+		}
+	}
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Parakh | Local file check",
 		Width:            1180,
@@ -107,7 +141,13 @@ func workerExecutablePath() string {
 }
 
 type DesktopService struct {
-	core *appcore.Service
+	core    *appcore.Service
+	watcher *watch.Manager
+}
+
+type WatchState struct {
+	Folders []watch.Folder `json:"folders"`
+	Active  bool           `json:"active"`
 }
 
 func (s *DesktopService) ChooseAndCheck(language string) (appcore.CheckResponse, error) {
@@ -144,6 +184,35 @@ func (s *DesktopService) CheckTarget(path string) (appcore.BatchResponse, error)
 	return s.core.CheckTarget(path)
 }
 
+func (s *DesktopService) WatchState() WatchState {
+	if s.watcher == nil {
+		return WatchState{Folders: []watch.Folder{}, Active: false}
+	}
+	return WatchState{Folders: s.watcher.Folders(), Active: true}
+}
+
+func (s *DesktopService) ChooseWatchFolder(language string) error {
+	if s.watcher == nil {
+		return errors.New("folder watching is unavailable")
+	}
+	app := application.Get()
+	if app == nil {
+		return errors.New("Parakh's folder chooser is unavailable")
+	}
+	path, err := app.Dialog.OpenFile().SetTitle(locales.Text(language, "dialog.addWatchFolderTitle")).CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection()
+	if err != nil || path == "" {
+		return err
+	}
+	return s.watcher.AddFolder(path)
+}
+
+func (s *DesktopService) RemoveWatchFolder(path string) error {
+	if s.watcher == nil {
+		return errors.New("folder watching is unavailable")
+	}
+	return s.watcher.RemoveFolder(path)
+}
+
 func (s *DesktopService) History() ([]history.Record, error) {
 	return s.core.History()
 }
@@ -177,4 +246,7 @@ func (s *DesktopService) ExportReport(id int64, language string) (string, error)
 func init() {
 	application.RegisterEvent[[]string]("parakh:files-dropped")
 	application.RegisterEvent[string]("parakh:drop-rejected")
+	application.RegisterEvent[appcore.CheckResponse]("parakh:watch-result")
+	application.RegisterEvent[string]("parakh:watch-notice")
+	application.RegisterEvent[string]("parakh:watch-error")
 }

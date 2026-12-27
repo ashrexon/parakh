@@ -1,0 +1,114 @@
+package watch
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+)
+
+func TestManagerWatchesNewStableFilesAndSkipsPartialNames(t *testing.T) {
+	root := t.TempDir()
+	statePath := filepath.Join(t.TempDir(), "watch-folders.json")
+	checked := make(chan string, 4)
+	manager, err := Open(statePath, root, func(path string) { checked <- path }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.setIntervalForTest(10 * time.Millisecond)
+	if err := manager.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	partial := filepath.Join(root, "incoming.zip.crdownload")
+	if err := os.WriteFile(partial, []byte("partial"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(60 * time.Millisecond)
+	select {
+	case path := <-checked:
+		t.Fatalf("partial download was checked: %s", path)
+	default:
+	}
+
+	complete := filepath.Join(root, "invoice.zip")
+	if err := os.Rename(partial, complete); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case path := <-checked:
+		if path != complete {
+			t.Fatalf("checked %q, want %q", path, complete)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("stable completed file was not checked")
+	}
+	time.Sleep(60 * time.Millisecond)
+	select {
+	case path := <-checked:
+		t.Fatalf("unchanged file was checked twice: %s", path)
+	default:
+	}
+}
+
+func TestManagerPersistsFolderChanges(t *testing.T) {
+	base := t.TempDir()
+	first := filepath.Join(base, "one")
+	second := filepath.Join(base, "two")
+	for _, path := range []string{first, second} {
+		if err := os.Mkdir(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	statePath := filepath.Join(base, "config", "watch-folders.json")
+	manager, err := Open(statePath, first, func(string) {}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.AddFolder(second); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.RemoveFolder(first); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := Open(statePath, "", func(string) {}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	folders := reopened.Folders()
+	if len(folders) != 1 || folders[0].Path != second {
+		t.Fatalf("persisted folders = %#v", folders)
+	}
+	info, err := os.Stat(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
+		t.Fatalf("settings permissions = %o, want 600", info.Mode().Perm())
+	}
+}
+
+func TestManagerRejectsSymlinkFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating directory symlinks may require elevated Windows privileges")
+	}
+	root := t.TempDir()
+	real := filepath.Join(root, "real")
+	link := filepath.Join(root, "link")
+	if err := os.Mkdir(real, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := Open(filepath.Join(root, "settings.json"), "", func(string) {}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.AddFolder(link); err == nil {
+		t.Fatal("symlinked watch root was accepted")
+	}
+}
