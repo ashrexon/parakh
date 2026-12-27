@@ -14,6 +14,7 @@ import (
 	"github.com/ashrexon/parakh/internal/archivecheck"
 	"github.com/ashrexon/parakh/internal/filetype"
 	"github.com/ashrexon/parakh/internal/namecheck"
+	"github.com/ashrexon/parakh/internal/signature"
 )
 
 const MaxFileBytes int64 = 200 << 20
@@ -34,26 +35,28 @@ type Reason struct {
 }
 
 type Result struct {
-	FileName       string        `json:"file_name"`
-	SHA256         string        `json:"sha256,omitempty"`
-	Detected       filetype.Info `json:"detected_type"`
-	Extension      string        `json:"extension,omitempty"`
-	Verdict        Verdict       `json:"verdict"`
-	Message        string        `json:"message"`
-	Reasons        []Reason      `json:"reasons"`
-	ChecksReady    bool          `json:"checks_complete_for_type"`
-	ArchiveEntries int           `json:"archive_entries,omitempty"`
-	ExpandedBytes  uint64        `json:"archive_unpacked_bytes,omitempty"`
-	ArchiveItems   []ArchiveItem `json:"archive_items,omitempty"`
+	FileName       string          `json:"file_name"`
+	SHA256         string          `json:"sha256,omitempty"`
+	Detected       filetype.Info   `json:"detected_type"`
+	Signature      signature.State `json:"signature,omitempty"`
+	Extension      string          `json:"extension,omitempty"`
+	Verdict        Verdict         `json:"verdict"`
+	Message        string          `json:"message"`
+	Reasons        []Reason        `json:"reasons"`
+	ChecksReady    bool            `json:"checks_complete_for_type"`
+	ArchiveEntries int             `json:"archive_entries,omitempty"`
+	ExpandedBytes  uint64          `json:"archive_unpacked_bytes,omitempty"`
+	ArchiveItems   []ArchiveItem   `json:"archive_items,omitempty"`
 }
 
 type ArchiveItem struct {
-	Name     string        `json:"name"`
-	Detected filetype.Info `json:"detected_type"`
-	SHA256   string        `json:"sha256"`
-	Verdict  Verdict       `json:"verdict"`
-	Message  string        `json:"message"`
-	Reasons  []Reason      `json:"reasons,omitempty"`
+	Name      string          `json:"name"`
+	Detected  filetype.Info   `json:"detected_type"`
+	Signature signature.State `json:"signature,omitempty"`
+	SHA256    string          `json:"sha256"`
+	Verdict   Verdict         `json:"verdict"`
+	Message   string          `json:"message"`
+	Reasons   []Reason        `json:"reasons,omitempty"`
 }
 
 func Analyze(path string) Result {
@@ -124,6 +127,9 @@ func Analyze(path string) Result {
 	if result.Detected.Kind == filetype.ZIPArchive {
 		return analyzeArchive(result, f, openedInfo.Size())
 	}
+	if result.Detected.Kind == filetype.WindowsProgram && !namecheck.HasDocumentExtension(result.FileName) && !namecheck.LooksLikeDocumentPretendingToBeProgram(result.FileName) {
+		result.Signature = signature.CheckFile(path)
+	}
 	return decide(result)
 }
 
@@ -135,25 +141,48 @@ func analyzeArchive(result Result, reader io.ReaderAt, size int64) Result {
 	needsCheck := archiveErr != nil
 	beCareful := false
 	var doNotOpen *ArchiveItem
+	type dllPair struct{ program, dll string }
+	pairs := make(map[string]dllPair)
 
 	for _, member := range report.Members {
 		base := path.Base(strings.ReplaceAll(member.Name, "\\", "/"))
+		memberPath := strings.ReplaceAll(member.Path, "\\", "/")
+		if member.Type.Kind == filetype.WindowsProgram {
+			pairKey := member.Container + "!" + path.Dir(memberPath)
+			pair := pairs[pairKey]
+			switch strings.ToLower(filepath.Ext(memberPath)) {
+			case ".dll":
+				if member.Signature == signature.Unsigned {
+					pair.dll = member.Name
+				}
+			case ".exe", ".com", ".scr":
+				pair.program = member.Name
+			}
+			pairs[pairKey] = pair
+		}
 		itemResult := decide(Result{
 			FileName:  base,
 			Extension: strings.ToLower(filepath.Ext(base)),
 			Detected:  member.Type,
+			Signature: member.Signature,
 			Reasons:   []Reason{},
 		})
 		if member.Type.Kind == filetype.ZIPArchive && len(member.NameFindings) == 0 {
 			continue
 		}
+		if member.Type.Kind == filetype.Script || member.Type.Kind == filetype.Shortcut {
+			itemResult.Verdict = DontOpen
+			itemResult.Message = "Don't open this archive. It contains a script or shortcut that can start an action."
+			itemResult.Reasons = append(itemResult.Reasons, Reason{Code: "active-file-in-archive", Message: "Scripts and shortcuts inside received archives are treated as high risk."})
+		}
 		item := ArchiveItem{
-			Name:     member.Name,
-			Detected: member.Type,
-			SHA256:   member.SHA256,
-			Verdict:  itemResult.Verdict,
-			Message:  itemResult.Message,
-			Reasons:  itemResult.Reasons,
+			Name:      member.Name,
+			Detected:  member.Type,
+			Signature: member.Signature,
+			SHA256:    member.SHA256,
+			Verdict:   itemResult.Verdict,
+			Message:   itemResult.Message,
+			Reasons:   itemResult.Reasons,
 		}
 		result.ArchiveItems = append(result.ArchiveItems, item)
 		switch itemResult.Verdict {
@@ -168,10 +197,25 @@ func analyzeArchive(result Result, reader io.ReaderAt, size int64) Result {
 			beCareful = true
 		}
 	}
+	if doNotOpen == nil {
+		for _, pair := range pairs {
+			if pair.program != "" && pair.dll != "" {
+				item := ArchiveItem{
+					Name:    pair.program,
+					Verdict: DontOpen,
+					Message: "A program is packaged beside an unsigned DLL.",
+					Reasons: []Reason{{Code: "program-with-unsigned-dll", Message: "Program and unsigned DLL are side by side in the received archive."}},
+				}
+				result.ArchiveItems = append(result.ArchiveItems, item)
+				doNotOpen = &item
+				break
+			}
+		}
+	}
 
 	if doNotOpen != nil {
 		result.Verdict = DontOpen
-		result.Message = "Don't open this archive. It contains a program dressed up as a document."
+		result.Message = "Don't open this archive. It contains a file that can start code or take an action."
 		result.Reasons = append(result.Reasons, Reason{Code: "dangerous-archive-member", Message: "Inside the archive: " + doNotOpen.Name + ". " + doNotOpen.Message})
 		result.ChecksReady = true
 		return result
@@ -222,9 +266,30 @@ func decide(result Result) Result {
 	case filetype.ZIPArchive, filetype.GZIPArchive, filetype.RARArchive, filetype.SevenZip:
 		return couldNotCheck(result, "archive-check-pending", "Parakh identified an archive, but its contents have not been checked yet.")
 	case filetype.WindowsProgram, filetype.ELFProgram, filetype.MachOProgram:
-		return couldNotCheck(result, "program-signature-check-pending", "Parakh identified a program, but its signature and companion-file checks are not available yet.")
+		if kind != filetype.WindowsProgram {
+			return couldNotCheck(result, "program-signature-check-pending", "Parakh identified a program type whose signature checks are not available on this system.")
+		}
+		switch result.Signature {
+		case signature.Unsigned:
+			result.Verdict = BeCareful
+			result.Message = "Be careful. This program has no embedded digital signature. Only open it if you expected it and verified it with the sender."
+			result.Reasons = append(result.Reasons, Reason{Code: "unsigned-program", Message: "No Authenticode certificate table was present in the program."})
+			return result
+		case signature.Invalid:
+			result.Verdict = BeCareful
+			result.Message = "Be careful. Parakh could not validate this program's signature."
+			result.Reasons = append(result.Reasons, Reason{Code: "invalid-program-signature", Message: "The program header or signature was invalid."})
+			return result
+		case signature.Trusted:
+			return couldNotCheck(result, "malware-match-check-pending", "The program signature is trusted, but malware-pattern checks are not available yet.")
+		default:
+			return couldNotCheck(result, "program-signature-unavailable", "Parakh could not verify this program's signature on this system.")
+		}
 	case filetype.Script, filetype.Shortcut, filetype.ISOImage:
-		return couldNotCheck(result, "active-file-check-pending", "Parakh identified an active file type, but its checks are not available yet.")
+		result.Verdict = BeCareful
+		result.Message = "Be careful. This file can start code or mount content. Only use it if you expected it and verified the sender."
+		result.Reasons = append(result.Reasons, Reason{Code: "active-file-type", Message: "Scripts, shortcuts, and disk images can trigger actions when opened."})
+		return result
 	default:
 		return couldNotCheck(result, "file-type-unknown", "Parakh could not identify this file type well enough to check it.")
 	}

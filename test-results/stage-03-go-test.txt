@@ -1,0 +1,7 @@
+ok  	github.com/ashrexon/parakh/cmd/parakh	0.003s
+ok  	github.com/ashrexon/parakh/internal/archivecheck	0.007s
+ok  	github.com/ashrexon/parakh/internal/filetype	0.005s
+ok  	github.com/ashrexon/parakh/internal/namecheck	0.008s
+ok  	github.com/ashrexon/parakh/internal/pecheck	0.004s
+ok  	github.com/ashrexon/parakh/internal/scan	0.014s
+ok  	github.com/ashrexon/parakh/internal/signature	0.003s

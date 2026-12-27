@@ -28,3 +28,17 @@ The integration test builds harmless nested ZIP fixtures and puts a harmless PE-
 4. Why should a corrupted CRC or password-protected member prevent a clean result?
 5. Why is a bounded parser still not a substitute for the restricted worker planned in Stage 4?
 
+## Stage 3: programs and files that can start actions
+
+For a Windows program, Parakh first checks the PE headers and certificate-table bounds. On Windows it asks the operating system's trust provider to validate a standalone program without asking Windows to fetch trust data. A missing signature produces “Be careful”; an invalid signature also produces a warning; and a trusted signature is not a clean result because malware-pattern checks are not implemented yet. If the trust check cannot run, the result stays “Couldn't check.” A certificate table inside a ZIP is only marked as present, never trusted, because Parakh does not extract files to disk.
+
+An archive containing a program beside an unsigned DLL gets “Don't open,” because the pair can indicate DLL side-loading. Scripts and shortcuts inside received archives get the same strong warning. Standalone scripts, shortcuts, and disk images get “Be careful,” since their presence alone is not proof of malware. All examples in the tests are harmless byte fixtures. The Windows trust provider currently cross-compiles but still needs runtime testing on Windows.
+
+### Questions
+
+1. Why does a trusted digital signature not mean a program is harmless?
+2. Why does Parakh treat a signed file inside a ZIP as unverified for now?
+3. What is DLL side-loading, and why does a nearby unsigned DLL matter?
+4. Why is a shortcut inside a received archive treated more strongly than a standalone disk image?
+5. What should Parakh show if Windows signature verification cannot finish?
+

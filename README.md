@@ -2,11 +2,11 @@
 
 Parakh (परख, “to examine”) is planned as a local-first Windows file-checking assistant for people who should not have to interpret malware jargon. It explains warning signs and never labels a file safe.
 
-This repository is at an early development stage. The current implementation is only the first CLI stage; do not use it as a security product or as a substitute for endpoint protection.
+This repository is at an early development stage. The current implementation is a command-line prototype; do not use it as a security product or as a substitute for endpoint protection.
 
 ## Current stage
 
-Stages 1 and 2 implement file signature identification, SHA-256, filename-trick checks, conservative verdict rules, JSON output, and bounded nested-ZIP inspection without extracting files. Program signatures, companion DLL checks, Office/PDF active content, worker isolation, GUI, translations, and watching are not implemented yet. Files that need those checks return “Couldn't check” rather than a clean result.
+Stages 1-3 implement file signature identification, SHA-256, filename-trick checks, conservative verdict rules, JSON output, bounded nested-ZIP inspection without extracting files, PE signature handling, archive program/unsigned-DLL pairing, and initial script/shortcut/disk-image handling. Office/PDF active content, worker isolation, GUI, translations, and watching are not implemented yet. Files that need those checks return “Couldn't check” rather than a clean result. Windows Authenticode code cross-compiles but has not yet been runtime-tested on Windows.
 
 ## Build and test
 
@@ -16,7 +16,7 @@ go vet ./...
 go run ./cmd/parakh --json ./path/to/file
 ```
 
-Parakh reads a file locally and does not run, upload, or delete it. Stage 1 does not yet provide a sandbox; inspect `STATUS.md` before using any build.
+Parakh reads a file locally and does not run, upload, or delete it. The current CLI does not yet provide worker isolation; inspect `STATUS.md` before using any build, and do not use this prototype to check hostile files on a production workstation.
 
 ## Project notes
 

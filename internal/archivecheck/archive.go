@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashrexon/parakh/internal/filetype"
 	"github.com/ashrexon/parakh/internal/namecheck"
+	"github.com/ashrexon/parakh/internal/signature"
 )
 
 const (
@@ -48,7 +49,10 @@ var DefaultLimits = Limits{
 
 type Member struct {
 	Name         string              `json:"name"`
+	Container    string              `json:"container"`
+	Path         string              `json:"path"`
 	Type         filetype.Info       `json:"detected_type"`
+	Signature    signature.State     `json:"signature,omitempty"`
 	SHA256       string              `json:"sha256"`
 	NameFindings []namecheck.Finding `json:"name_findings,omitempty"`
 	Depth        int                 `json:"depth"`
@@ -118,9 +122,17 @@ func walk(reader io.ReaderAt, size int64, parentName string, depth int, b *budge
 		}
 		b.used += actualSize
 		info := filetype.Detect(rawBase, prefix)
+		memberSignature := signature.State("")
+		if info.Kind == filetype.WindowsProgram {
+			memberSignature = signature.StateFromPEPrefix(prefix, actualSize)
+		}
+		displayPath := safeDisplayName(entry.Name)
 		member := Member{
 			Name:         memberName,
+			Container:    parentName,
+			Path:         displayPath,
 			Type:         info,
+			Signature:    memberSignature,
 			SHA256:       digest,
 			NameFindings: namecheck.Check(rawBase),
 			Depth:        depth,

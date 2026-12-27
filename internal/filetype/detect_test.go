@@ -17,6 +17,7 @@ func TestDetectRecognizesContentSignatures(t *testing.T) {
 		{"elf", []byte{0x7f, 'E', 'L', 'F', 2, 1}, ELFProgram},
 		{"ole", []byte{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1}, OLEDocument},
 		{"rar", []byte("Rar!\x1a\x07\x00"), RARArchive},
+		{"shortcut", []byte{0x4c, 0, 0, 0, 1, 0x14, 2, 0, 0, 0, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46}, Shortcut},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

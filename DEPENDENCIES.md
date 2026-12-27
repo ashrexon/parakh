@@ -6,7 +6,7 @@ Parakh currently uses only the Go standard library. This keeps the first CLI sta
 
 | Dependency | Purpose | License | Status |
 | --- | --- | --- | --- |
-| Go standard library | CLI flags, file I/O, hashing, JSON, and tests | BSD-3-Clause | Go 1.18 toolchain available in this workspace |
+| Go standard library | CLI flags, bounded file I/O, hashing, JSON, ZIP parsing, PE parsing, Windows system-call bindings, and tests | BSD-3-Clause | Go 1.18 toolchain available in this workspace; no third-party code added through stage 3 |
 
 ## Planned dependencies
 
