@@ -12,6 +12,7 @@ Last updated: 2026-12-28
 - Stage 3 harmless fixtures prove that a disguised program and a program beside an unsigned DLL in a ZIP return “Don't open”; scripts and shortcuts inside archives also return “Don't open”. Standalone unsigned programs, scripts, shortcuts, and disk images return “Be careful”.
 - Stage 4 Linux worker path: the parent passes a read-only file handle and does not read file contents; the worker drops to UID 65534 when started as root, applies memory/CPU/file-descriptor limits, denies network and further file-open/exec syscalls with seccomp, and is stopped after the 60-second wall-clock limit.
 - Stage 4 Linux tests prove nested-ZIP inspection happens in the worker, socket creation is denied, and a timed-out worker returns “Couldn't check”.
+- Current file readers each completed a 10-minute harmless-input fuzz run without a crash: file-type detection, PE headers, bounded ZIP traversal, and the top-level read/hash path. Logs are saved under `test-results/fuzz-*-10m.txt`.
 - Files are read only. The CLI does not execute, open through another application, upload, or delete the target.
 - Stages 1-4 use no third-party dependencies.
 - Local test and vet output is saved under `test-results/` after each completed stage.
@@ -29,6 +30,9 @@ Last updated: 2026-12-28
 - `go vet ./...` passed after Stage 4 worker work; output: `test-results/stage-04-go-vet.txt` (the real command emitted no diagnostics).
 - `GOOS=windows GOARCH=amd64 go build ./...` passed after Stage 4 worker work; output: `test-results/stage-04-windows-build.txt` (the real command emitted no diagnostics).
 - Windows `go test -c` builds passed for the CLI and worker test packages; outputs: `test-results/stage-04-windows-cmd-test-build.txt` and `test-results/stage-04-windows-worker-test-build.txt`. These are compile checks only, not Windows runtime tests.
+- Final `go test -count=1 ./...` and `go vet ./...` passed; outputs: `test-results/final-go-test.txt` and `test-results/final-go-vet.txt`.
+- Final Windows amd64 package and test cross-builds passed; outputs: `test-results/final-windows-build.txt`, `test-results/final-windows-cli-test-build.txt`, and `test-results/final-windows-worker-test-build.txt`. No Windows test binary was run.
+- 10-minute fuzz passes: `test-results/fuzz-filetype-10m.txt`, `test-results/fuzz-pecheck-10m.txt`, `test-results/fuzz-archivecheck-10m.txt`, and `test-results/fuzz-scan-10m.txt`.
 
 ## Not done
 
@@ -52,7 +56,6 @@ Last updated: 2026-12-28
 
 - Review the exact verdict wording with non-technical English and Hindi speakers before release.
 - Test false-positive rate against at least 500 ordinary office files.
-- Fuzz every file reader for 10 minutes with no crashes before 1.0; this has not been done.
 - Validate worker sandbox, network denial, app install/run/uninstall, and code signing on clean Windows machines before 1.0.
 - On Windows, runtime-test trusted, unsigned, invalid, and unavailable Authenticode cases, and verify no trust-provider network access.
 - Implement and test Windows worker file-handle transfer, AppContainer/no-network enforcement, memory limits, timeout handling, and crash handling before beginning Stage 5.

@@ -49,3 +49,14 @@ func makePEFixture() []byte {
 	binary.LittleEndian.PutUint32(data[optional+108:optional+112], 16)
 	return data
 }
+
+func FuzzParse(f *testing.F) {
+	f.Add(makePEFixture())
+	f.Add([]byte("not a program"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 1<<20 {
+			t.Skip()
+		}
+		_, _ = Parse(data, uint64(len(data)))
+	})
+}

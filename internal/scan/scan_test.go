@@ -200,6 +200,34 @@ func TestAnalyzeUnavailableAndNonRegularFilesFailClosed(t *testing.T) {
 	}
 }
 
+func FuzzAnalyzeOpened(f *testing.F) {
+	f.Add([]byte("plain harmless sample"))
+	f.Add([]byte("%PDF-1.7"))
+	f.Add(harmlessPE())
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 1<<20 {
+			t.Skip()
+		}
+		prefix := data
+		if len(prefix) > signatureBytes {
+			prefix = prefix[:signatureBytes]
+		}
+		if filetype.Detect("fuzz-input.bin", prefix).Kind == filetype.ZIPArchive {
+			return
+		}
+		path := filepath.Join(t.TempDir(), "fuzz-input.bin")
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		file, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		_ = AnalyzeOpened("fuzz-input.bin", file)
+	})
+}
+
 func harmlessPE() []byte {
 	data := make([]byte, 0x200)
 	copy(data[:2], "MZ")

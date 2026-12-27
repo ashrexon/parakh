@@ -60,3 +60,15 @@ func TestDetectTextScriptUsesExtensionAndTextContent(t *testing.T) {
 		t.Fatalf("binary .ps1 kind = %q, want %q", got.Kind, Unknown)
 	}
 }
+
+func FuzzDetect(f *testing.F) {
+	f.Add([]byte("%PDF-1.7"))
+	f.Add([]byte{'P', 'K', 3, 4})
+	f.Add([]byte("plain sample text"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 1<<20 {
+			t.Skip()
+		}
+		_ = Detect("sample.bin", data)
+	})
+}

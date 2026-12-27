@@ -85,6 +85,37 @@ func TestDefaultLimitsMatchPlan(t *testing.T) {
 	}
 }
 
+func FuzzInspect(f *testing.F) {
+	f.Add([]byte{'P', 'K', 3, 4})
+	f.Add([]byte("not a ZIP"))
+	var seed bytes.Buffer
+	seedWriter := zip.NewWriter(&seed)
+	seedMember, err := seedWriter.Create("note.txt")
+	if err != nil {
+		f.Fatal(err)
+	}
+	if _, err := seedMember.Write([]byte("harmless fuzz seed")); err != nil {
+		f.Fatal(err)
+	}
+	if err := seedWriter.Close(); err != nil {
+		f.Fatal(err)
+	}
+	f.Add(seed.Bytes())
+	limits := Limits{
+		MaxFileBytes:          1 << 20,
+		MaxTotalUnpackedBytes: 2 << 20,
+		MaxFilesPerArchive:    32,
+		MaxArchiveDepth:       3,
+		SignatureBytes:        4096,
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 1<<20 {
+			t.Skip()
+		}
+		_, _ = InspectWithLimits(bytes.NewReader(data), int64(len(data)), "fuzz.zip", limits)
+	})
+}
+
 func makeZip(t *testing.T, files map[string][]byte) []byte {
 	t.Helper()
 	var output bytes.Buffer
