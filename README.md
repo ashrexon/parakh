@@ -6,20 +6,21 @@ This repository is at an early development stage. The current implementation is 
 
 ## Current stage
 
-Stages 1-3 implement file signature identification, SHA-256, filename-trick checks, conservative verdict rules, JSON output, bounded nested-ZIP inspection without extracting files, PE signature handling, archive program/unsigned-DLL pairing, and initial script/shortcut/disk-image handling. Stage 4 has a Linux seccomp worker and a Windows AppContainer/Job Object worker; both take a read-only file handle and fail closed on setup errors or timeouts. The Windows implementation cross-compiles but has not yet been runtime-tested on Windows. Office/PDF active-content checks, YARA-X, GUI, translations, and watching are still to come.
+Stages 1-4 implement the CLI, bounded nested-ZIP inspection, program and active-file triage, and isolated workers. Linux uses seccomp; Windows uses an AppContainer token with no capabilities and a resource-limited Job Object. Stage 5 adds Office/PDF active-content checks and YARA-X in the worker. The bundled rule set currently contains only a harmless EICAR test-string rule, so Parakh does not yet provide broad malware-signature coverage. The Windows worker cross-compiles but has not been runtime-tested on Windows. GUI, history, translations, and folder watching are still to come.
 
 ## Build and test
 
 ```sh
-go test ./...
-go vet ./...
+export PKG_CONFIG_PATH=/path/to/yara-x/lib/pkgconfig
+go test -tags static_link ./...
+go vet -tags static_link ./...
 mkdir -p build
-go build -o build/parakh-worker ./cmd/worker
-go build -o build/parakh ./cmd/parakh
+go build -tags static_link -o build/parakh-worker ./cmd/worker
+go build -tags static_link -o build/parakh ./cmd/parakh
 ./build/parakh --json ./path/to/file
 ```
 
-Parakh reads a file locally and does not run, upload, or delete it. Windows worker isolation is implemented but not runtime-validated; inspect `STATUS.md` before using any build, and do not use this prototype to check hostile files on a production workstation.
+Builds require Go 1.26+, cgo, pkg-config, a C compiler, and the pinned YARA-X C API static library. Set `PKG_CONFIG_PATH` to the YARA-X install's pkg-config directory. Parakh reads a file locally and does not run, upload, or delete it. Windows worker isolation is implemented but not runtime-validated, and the current YARA rule set is only a test signature; inspect `STATUS.md` before using any build and do not use this prototype to check hostile files on a production workstation.
 
 ## Project notes
 
@@ -28,4 +29,5 @@ Parakh reads a file locally and does not run, upload, or delete it. Windows work
 - [LEARN.md](LEARN.md) explains each completed stage and includes review questions.
 - [DEPENDENCIES.md](DEPENDENCIES.md) records dependency purpose and license.
 - [SECURITY.md](SECURITY.md) explains responsible vulnerability reporting.
+- [LICENSE](LICENSE) is the Apache License 2.0; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) carries the bundled YARA-X and protobuf notices.
 

@@ -64,6 +64,10 @@ type Report struct {
 	TotalUnpackedBytes uint64   `json:"total_unpacked_bytes"`
 }
 
+// Visitor receives a member's decompressed bytes while the bounded archive
+// walk is in progress. The data is not retained in Report or written to disk.
+type Visitor func(Member, []byte) error
+
 type budget struct {
 	used uint64
 	lim  Limits
@@ -76,12 +80,18 @@ func Inspect(reader io.ReaderAt, size int64, rootName string) (Report, error) {
 
 // InspectWithLimits makes limit behavior testable with small harmless fixtures.
 func InspectWithLimits(reader io.ReaderAt, size int64, rootName string, limits Limits) (Report, error) {
+	return InspectWithVisitor(reader, size, rootName, limits, nil)
+}
+
+// InspectWithVisitor applies the same limits as Inspect and optionally hands
+// each decompressed member to a synchronous visitor before its buffer is freed.
+func InspectWithVisitor(reader io.ReaderAt, size int64, rootName string, limits Limits, visitor Visitor) (Report, error) {
 	report := Report{Members: []Member{}}
 	if !validLimits(limits) || size < 0 || uint64(size) > limits.MaxFileBytes {
 		return report, fmt.Errorf("%w: invalid limits or root archive too large", ErrLimit)
 	}
 	b := budget{lim: limits}
-	err := walk(reader, size, safeDisplayName(rootName), 1, &b, &report)
+	err := walk(reader, size, safeDisplayName(rootName), 1, &b, &report, visitor)
 	report.TotalUnpackedBytes = b.used
 	return report, err
 }
@@ -90,7 +100,7 @@ func validLimits(l Limits) bool {
 	return l.MaxFileBytes > 0 && l.MaxFileBytes <= math.MaxInt64 && l.MaxTotalUnpackedBytes > 0 && l.MaxTotalUnpackedBytes <= math.MaxInt64 && l.MaxFilesPerArchive > 0 && l.MaxArchiveDepth > 0 && l.SignatureBytes > 0
 }
 
-func walk(reader io.ReaderAt, size int64, parentName string, depth int, b *budget, report *Report) error {
+func walk(reader io.ReaderAt, size int64, parentName string, depth int, b *budget, report *Report, visitor Visitor) error {
 	if depth > b.lim.MaxArchiveDepth {
 		return fmt.Errorf("%w: nested archive depth exceeded", ErrLimit)
 	}
@@ -116,7 +126,7 @@ func walk(reader io.ReaderAt, size int64, parentName string, depth int, b *budge
 
 		rawBase := path.Base(strings.ReplaceAll(entry.Name, "\\", "/"))
 		memberName := parentName + "!" + safeDisplayName(entry.Name)
-		prefix, nestedBytes, digest, actualSize, err := readMember(entry, rawBase, depth, b)
+		prefix, nestedBytes, content, digest, actualSize, err := readMember(entry, rawBase, depth, b, visitor != nil)
 		if err != nil {
 			return err
 		}
@@ -138,12 +148,17 @@ func walk(reader io.ReaderAt, size int64, parentName string, depth int, b *budge
 			Depth:        depth,
 		}
 		report.Members = append(report.Members, member)
+		if visitor != nil {
+			if err := visitor(member, content); err != nil {
+				return fmt.Errorf("%w: member visitor failed", ErrMalformed)
+			}
+		}
 
 		if info.Kind == filetype.ZIPArchive {
 			if depth >= b.lim.MaxArchiveDepth {
 				return fmt.Errorf("%w: nested archive depth exceeded", ErrLimit)
 			}
-			if err := walk(bytesReader(nestedBytes), int64(len(nestedBytes)), memberName, depth+1, b, report); err != nil {
+			if err := walk(bytesReader(nestedBytes), int64(len(nestedBytes)), memberName, depth+1, b, report, visitor); err != nil {
 				return err
 			}
 		}
@@ -151,14 +166,14 @@ func walk(reader io.ReaderAt, size int64, parentName string, depth int, b *budge
 	return nil
 }
 
-func readMember(entry *zip.File, name string, depth int, b *budget) ([]byte, []byte, string, uint64, error) {
+func readMember(entry *zip.File, name string, depth int, b *budget, capture bool) ([]byte, []byte, []byte, string, uint64, error) {
 	remaining := b.lim.MaxTotalUnpackedBytes - b.used
 	if entry.UncompressedSize64 > b.lim.MaxFileBytes || entry.UncompressedSize64 > remaining {
-		return nil, nil, "", 0, fmt.Errorf("%w: archive member exceeds an unpacked-size limit", ErrLimit)
+		return nil, nil, nil, "", 0, fmt.Errorf("%w: archive member exceeds an unpacked-size limit", ErrLimit)
 	}
 	reader, err := entry.Open()
 	if err != nil {
-		return nil, nil, "", 0, fmt.Errorf("%w: archive member cannot be opened", ErrMalformed)
+		return nil, nil, nil, "", 0, fmt.Errorf("%w: archive member cannot be opened", ErrMalformed)
 	}
 	defer reader.Close()
 
@@ -169,18 +184,22 @@ func readMember(entry *zip.File, name string, depth int, b *budget) ([]byte, []b
 	prefix := make([]byte, prefixLen)
 	n, readErr := io.ReadFull(reader, prefix)
 	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
-		return nil, nil, "", 0, fmt.Errorf("%w: archive member read failed", ErrMalformed)
+		return nil, nil, nil, "", 0, fmt.Errorf("%w: archive member read failed", ErrMalformed)
 	}
 	if n != prefixLen {
-		return nil, nil, "", 0, fmt.Errorf("%w: archive member size did not match its header", ErrMalformed)
+		return nil, nil, nil, "", 0, fmt.Errorf("%w: archive member size did not match its header", ErrMalformed)
 	}
 	prefix = prefix[:n]
 	info := filetype.Detect(name, prefix)
 	if info.Kind == filetype.ZIPArchive && depth >= b.lim.MaxArchiveDepth {
-		return nil, nil, "", 0, fmt.Errorf("%w: nested archive depth exceeded", ErrLimit)
+		return nil, nil, nil, "", 0, fmt.Errorf("%w: nested archive depth exceeded", ErrLimit)
 	}
 	h := sha256.New()
 	_, _ = h.Write(prefix)
+	var content bytes.Buffer
+	if capture && info.Kind != filetype.ZIPArchive {
+		_, _ = content.Write(prefix)
+	}
 
 	remainingEntry := remaining - uint64(n)
 	if info.Kind == filetype.ZIPArchive {
@@ -190,38 +209,42 @@ func readMember(entry *zip.File, name string, depth int, b *budget) ([]byte, []b
 		}
 		tail, err := io.ReadAll(io.LimitReader(reader, int64(maxTail)+1))
 		if err != nil {
-			return nil, nil, "", 0, fmt.Errorf("%w: nested archive read failed", ErrMalformed)
+			return nil, nil, nil, "", 0, fmt.Errorf("%w: nested archive read failed", ErrMalformed)
 		}
 		actual := uint64(n) + uint64(len(tail))
 		if actual > b.lim.MaxFileBytes || actual > remaining {
-			return nil, nil, "", 0, fmt.Errorf("%w: nested archive exceeds an unpacked-size limit", ErrLimit)
+			return nil, nil, nil, "", 0, fmt.Errorf("%w: nested archive exceeds an unpacked-size limit", ErrLimit)
 		}
 		if actual != entry.UncompressedSize64 {
-			return nil, nil, "", 0, fmt.Errorf("%w: archive member size did not match its header", ErrMalformed)
+			return nil, nil, nil, "", 0, fmt.Errorf("%w: archive member size did not match its header", ErrMalformed)
 		}
 		_, _ = h.Write(tail)
 		data := make([]byte, 0, int(actual))
 		data = append(data, prefix...)
 		data = append(data, tail...)
-		return prefix, data, hex.EncodeToString(h.Sum(nil)), actual, nil
+		return prefix, data, data, hex.EncodeToString(h.Sum(nil)), actual, nil
 	}
 
 	copyLimit := remainingEntry + 1
 	if b.lim.MaxFileBytes-uint64(n)+1 < copyLimit {
 		copyLimit = b.lim.MaxFileBytes - uint64(n) + 1
 	}
-	actualTail, err := io.Copy(h, io.LimitReader(reader, int64(copyLimit)))
+	writer := io.Writer(h)
+	if capture {
+		writer = io.MultiWriter(h, &content)
+	}
+	actualTail, err := io.Copy(writer, io.LimitReader(reader, int64(copyLimit)))
 	if err != nil {
-		return nil, nil, "", 0, fmt.Errorf("%w: archive member read failed", ErrMalformed)
+		return nil, nil, nil, "", 0, fmt.Errorf("%w: archive member read failed", ErrMalformed)
 	}
 	actual := uint64(n) + uint64(actualTail)
 	if actual > b.lim.MaxFileBytes || actual > remaining {
-		return nil, nil, "", 0, fmt.Errorf("%w: archive member exceeds an unpacked-size limit", ErrLimit)
+		return nil, nil, nil, "", 0, fmt.Errorf("%w: archive member exceeds an unpacked-size limit", ErrLimit)
 	}
 	if actual != entry.UncompressedSize64 {
-		return nil, nil, "", 0, fmt.Errorf("%w: archive member size did not match its header", ErrMalformed)
+		return nil, nil, nil, "", 0, fmt.Errorf("%w: archive member size did not match its header", ErrMalformed)
 	}
-	return prefix, nil, hex.EncodeToString(h.Sum(nil)), actual, nil
+	return prefix, nil, content.Bytes(), hex.EncodeToString(h.Sum(nil)), actual, nil
 }
 
 func safeDisplayName(name string) string {

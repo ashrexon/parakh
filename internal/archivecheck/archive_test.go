@@ -24,6 +24,21 @@ func TestInspectReadsNestedArchiveWithoutWritingFiles(t *testing.T) {
 	}
 }
 
+func TestVisitorReceivesDecompressedMemberBytesWithoutRetainingThem(t *testing.T) {
+	data := makeZip(t, map[string][]byte{"note.txt": []byte("inside the ZIP")})
+	var visited string
+	report, err := InspectWithVisitor(bytes.NewReader(data), int64(len(data)), "notes.zip", DefaultLimits, func(member Member, content []byte) error {
+		visited = member.Name + ":" + string(content)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("InspectWithVisitor() error = %v", err)
+	}
+	if visited != "notes.zip!note.txt:inside the ZIP" || len(report.Members) != 1 {
+		t.Fatalf("visitor=%q report=%#v", visited, report)
+	}
+}
+
 func TestInspectEnforcesEntryCountAndTotalUnpackedLimits(t *testing.T) {
 	data := makeZip(t, map[string][]byte{"a.txt": []byte("aa"), "b.txt": []byte("bb"), "c.txt": []byte("cc")})
 	limits := DefaultLimits
@@ -113,6 +128,7 @@ func FuzzInspect(f *testing.F) {
 			t.Skip()
 		}
 		_, _ = InspectWithLimits(bytes.NewReader(data), int64(len(data)), "fuzz.zip", limits)
+		_, _ = InspectWithVisitor(bytes.NewReader(data), int64(len(data)), "fuzz.zip", limits, func(Member, []byte) error { return nil })
 	})
 }
 

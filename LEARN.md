@@ -56,3 +56,17 @@ On Windows, the parent opens a read-only handle without following a reparse poin
 4. Why is “Couldn't check” the right result when the worker crashes or times out?
 5. Why does Windows need a runtime AppContainer test even after its code cross-compiles?
 
+## Stage 5: active content and YARA-X
+
+The worker now runs the same bounded checks plus local YARA-X rules. For ZIP files, the archive reader calls a visitor with each decompressed member in memory; it never writes archive paths to disk. The visitor runs YARA-X and then discards the member buffer. A match returns “Don't open”; if rule compilation or scanning fails, the result is “Couldn't check.”
+
+Office Open XML packages are ZIPs too. Parakh looks for macro projects, embedded/ActiveX parts, hidden parts, external relationships, and markers associated with automatic actions. PDF checks inspect action names (including hex-escaped names) and decode bounded Flate streams. Encrypted PDFs, malformed streams, unsupported filters, or resource-limit failures do not get a clean result. The current YARA-X rule is only the harmless EICAR test signature. It proves the engine path works but is not a malware corpus, so a match-free result is not evidence that a file is malware-free.
+
+### Questions
+
+1. Why does the archive visitor hand member bytes to a callback instead of extracting them to a folder?
+2. Why does an unsupported PDF filter produce “Couldn't check” instead of “No warning signs found”?
+3. What does the EICAR test rule prove, and what does it not prove?
+4. Why can an Office external relationship or embedded object deserve a warning without proving the document is malicious?
+5. Why must future YARA rule updates be signed and license-reviewed before Parakh accepts them?
+

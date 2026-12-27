@@ -14,7 +14,10 @@ import (
 	"github.com/ashrexon/parakh/internal/archivecheck"
 	"github.com/ashrexon/parakh/internal/filetype"
 	"github.com/ashrexon/parakh/internal/namecheck"
+	"github.com/ashrexon/parakh/internal/officecheck"
+	"github.com/ashrexon/parakh/internal/pdfcheck"
 	"github.com/ashrexon/parakh/internal/signature"
+	"github.com/ashrexon/parakh/internal/yxscan"
 )
 
 const MaxFileBytes int64 = 200 << 20
@@ -47,16 +50,18 @@ type Result struct {
 	ArchiveEntries int             `json:"archive_entries,omitempty"`
 	ExpandedBytes  uint64          `json:"archive_unpacked_bytes,omitempty"`
 	ArchiveItems   []ArchiveItem   `json:"archive_items,omitempty"`
+	RuleMatches    []string        `json:"rule_matches,omitempty"`
 }
 
 type ArchiveItem struct {
-	Name      string          `json:"name"`
-	Detected  filetype.Info   `json:"detected_type"`
-	Signature signature.State `json:"signature,omitempty"`
-	SHA256    string          `json:"sha256"`
-	Verdict   Verdict         `json:"verdict"`
-	Message   string          `json:"message"`
-	Reasons   []Reason        `json:"reasons,omitempty"`
+	Name        string          `json:"name"`
+	Detected    filetype.Info   `json:"detected_type"`
+	Signature   signature.State `json:"signature,omitempty"`
+	SHA256      string          `json:"sha256"`
+	Verdict     Verdict         `json:"verdict"`
+	Message     string          `json:"message"`
+	Reasons     []Reason        `json:"reasons,omitempty"`
+	RuleMatches []string        `json:"rule_matches,omitempty"`
 }
 
 func Analyze(path string) Result {
@@ -130,6 +135,18 @@ func AnalyzeOpened(name string, f *os.File) Result {
 		return couldNotCheck(result, "file-changed", "The file changed while Parakh was checking it.")
 	}
 	result.SHA256 = hex.EncodeToString(h.Sum(nil))
+	content, err := io.ReadAll(io.NewSectionReader(f, 0, openedInfo.Size()))
+	if err != nil || int64(len(content)) != openedInfo.Size() {
+		return couldNotCheck(result, "file-read-failed", "Parakh could not finish the content checks.")
+	}
+	matches, err := yxscan.Scan(content)
+	if err != nil {
+		return couldNotCheck(result, "rule-check-failed", "Parakh could not finish its local pattern check.")
+	}
+	result.RuleMatches = matches
+	if len(matches) > 0 {
+		return ruleMatch(result, matches)
+	}
 
 	findings := namecheck.Check(name)
 	for _, finding := range findings {
@@ -138,6 +155,9 @@ func AnalyzeOpened(name string, f *os.File) Result {
 	if result.Detected.Kind == filetype.ZIPArchive {
 		return analyzeArchive(result, f, openedInfo.Size())
 	}
+	if result.Detected.Kind == filetype.PDFDocument {
+		return analyzePDF(result, content)
+	}
 	if result.Detected.Kind == filetype.WindowsProgram && !namecheck.HasDocumentExtension(result.FileName) && !namecheck.LooksLikeDocumentPretendingToBeProgram(result.FileName) {
 		result.Signature = signature.CheckOpenedFile(f)
 	}
@@ -145,7 +165,17 @@ func AnalyzeOpened(name string, f *os.File) Result {
 }
 
 func analyzeArchive(result Result, reader io.ReaderAt, size int64) Result {
-	report, archiveErr := archivecheck.Inspect(reader, size, result.FileName)
+	memberMatches := make(map[string][]string)
+	report, archiveErr := archivecheck.InspectWithVisitor(reader, size, result.FileName, archivecheck.DefaultLimits, func(member archivecheck.Member, content []byte) error {
+		matches, err := yxscan.Scan(content)
+		if err != nil {
+			return err
+		}
+		if len(matches) > 0 {
+			memberMatches[member.Name] = matches
+		}
+		return nil
+	})
 	result.ArchiveEntries = len(report.Members)
 	result.ExpandedBytes = report.TotalUnpackedBytes
 	result.ArchiveItems = make([]ArchiveItem, 0, len(report.Members))
@@ -178,6 +208,10 @@ func analyzeArchive(result Result, reader io.ReaderAt, size int64) Result {
 			Signature: member.Signature,
 			Reasons:   []Reason{},
 		})
+		if matches := memberMatches[member.Name]; len(matches) > 0 {
+			itemResult.RuleMatches = matches
+			itemResult = ruleMatch(itemResult, matches)
+		}
 		if member.Type.Kind == filetype.ZIPArchive && len(member.NameFindings) == 0 {
 			continue
 		}
@@ -187,13 +221,14 @@ func analyzeArchive(result Result, reader io.ReaderAt, size int64) Result {
 			itemResult.Reasons = append(itemResult.Reasons, Reason{Code: "active-file-in-archive", Message: "Scripts and shortcuts inside received archives are treated as high risk."})
 		}
 		item := ArchiveItem{
-			Name:      member.Name,
-			Detected:  member.Type,
-			Signature: member.Signature,
-			SHA256:    member.SHA256,
-			Verdict:   itemResult.Verdict,
-			Message:   itemResult.Message,
-			Reasons:   itemResult.Reasons,
+			Name:        member.Name,
+			Detected:    member.Type,
+			Signature:   member.Signature,
+			SHA256:      member.SHA256,
+			Verdict:     itemResult.Verdict,
+			Message:     itemResult.Message,
+			Reasons:     itemResult.Reasons,
+			RuleMatches: itemResult.RuleMatches,
 		}
 		result.ArchiveItems = append(result.ArchiveItems, item)
 		switch itemResult.Verdict {
@@ -207,6 +242,16 @@ func analyzeArchive(result Result, reader io.ReaderAt, size int64) Result {
 		case BeCareful:
 			beCareful = true
 		}
+	}
+
+	officeFindings, officeErr := inspectOfficeIfApplicable(result.FileName, reader, size)
+	if officeErr != nil {
+		needsCheck = true
+		result.Reasons = append(result.Reasons, Reason{Code: "office-check-incomplete", Message: "Parakh could not finish checking Office macros, relationships, and automatic-action markers."})
+	}
+	for _, finding := range officeFindings {
+		result.Reasons = append(result.Reasons, Reason{Code: finding.Code, Message: finding.Message})
+		beCareful = true
 	}
 	if doNotOpen == nil {
 		for _, pair := range pairs {
@@ -228,7 +273,7 @@ func analyzeArchive(result Result, reader io.ReaderAt, size int64) Result {
 		result.Verdict = DontOpen
 		result.Message = "Don't open this archive. It contains a file that can start code or take an action."
 		result.Reasons = append(result.Reasons, Reason{Code: "dangerous-archive-member", Message: "Inside the archive: " + doNotOpen.Name + ". " + doNotOpen.Message})
-		result.ChecksReady = true
+		result.ChecksReady = !needsCheck
 		return result
 	}
 	if archiveErr != nil {
@@ -243,12 +288,49 @@ func analyzeArchive(result Result, reader io.ReaderAt, size int64) Result {
 	}
 	if beCareful {
 		result.Verdict = BeCareful
-		result.Message = "Be careful. A file name inside this archive has a trick that should be checked before opening it."
+		result.Message = "Be careful. This archive contains a file or document feature that needs a closer check before opening."
+		result.ChecksReady = true
 		return result
 	}
 	result.Verdict = NoWarningSignsFound
 	result.Message = "No warning signs were found in the archive checks available here. New or unknown threats can still be missed."
 	result.ChecksReady = true
+	return result
+}
+
+func analyzePDF(result Result, content []byte) Result {
+	findings, complete := pdfcheck.Inspect(content)
+	for _, finding := range findings {
+		result.Reasons = append(result.Reasons, Reason{Code: "pdf-active-content", Message: "PDF action marker found: /" + finding + "."})
+	}
+	if !complete {
+		return couldNotCheck(result, "pdf-check-incomplete", "The PDF uses encrypted, damaged, or unsupported content that Parakh could not fully inspect.")
+	}
+	if len(findings) > 0 {
+		result.Verdict = BeCareful
+		result.Message = "Be careful. This PDF contains an action or embedded-content marker that should be reviewed before opening."
+		result.ChecksReady = true
+		return result
+	}
+	result.Verdict = NoWarningSignsFound
+	result.Message = "No warning signs were found by Parakh's PDF action checks. New or unsupported threats can still be missed."
+	result.ChecksReady = true
+	return result
+}
+
+func inspectOfficeIfApplicable(name string, reader io.ReaderAt, size int64) ([]officecheck.Finding, error) {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".docx", ".docm", ".dotx", ".dotm", ".xlsx", ".xlsm", ".xltx", ".xltm", ".pptx", ".pptm", ".potx", ".potm":
+		return officecheck.Inspect(reader, size)
+	default:
+		return nil, nil
+	}
+}
+
+func ruleMatch(result Result, matches []string) Result {
+	result.Verdict = DontOpen
+	result.Message = "Don't open this file. It matched a locally bundled YARA-X detection rule."
+	result.Reasons = append(result.Reasons, Reason{Code: "yara-x-match", Message: "Matched local rule: " + strings.Join(matches, ", ") + "."})
 	return result
 }
 
@@ -264,6 +346,7 @@ func decide(result Result) Result {
 	if len(result.Reasons) > 0 {
 		result.Verdict = BeCareful
 		result.Message = "Be careful. The file name has a trick that should be checked before you open it."
+		result.ChecksReady = true
 		return result
 	}
 
@@ -272,8 +355,10 @@ func decide(result Result) Result {
 		result.Verdict = NoWarningSignsFound
 		result.Message = "No warning signs were found by the checks available here. New or unknown threats can still be missed."
 		result.ChecksReady = true
-	case filetype.PDFDocument, filetype.OLEDocument:
-		return couldNotCheck(result, "active-content-check-pending", "Parakh identified this document, but its active-content checks are not available yet.")
+	case filetype.OLEDocument:
+		return couldNotCheck(result, "legacy-office-check-incomplete", "Parakh identified a legacy Office document but cannot fully inspect its active content yet.")
+	case filetype.PDFDocument:
+		return couldNotCheck(result, "pdf-check-incomplete", "Parakh could not finish its PDF active-content checks.")
 	case filetype.ZIPArchive, filetype.GZIPArchive, filetype.RARArchive, filetype.SevenZip:
 		return couldNotCheck(result, "archive-check-pending", "Parakh identified an archive, but its contents have not been checked yet.")
 	case filetype.WindowsProgram, filetype.ELFProgram, filetype.MachOProgram:
@@ -285,14 +370,19 @@ func decide(result Result) Result {
 			result.Verdict = BeCareful
 			result.Message = "Be careful. This program has no embedded digital signature. Only open it if you expected it and verified it with the sender."
 			result.Reasons = append(result.Reasons, Reason{Code: "unsigned-program", Message: "No Authenticode certificate table was present in the program."})
+			result.ChecksReady = true
 			return result
 		case signature.Invalid:
 			result.Verdict = BeCareful
 			result.Message = "Be careful. Parakh could not validate this program's signature."
 			result.Reasons = append(result.Reasons, Reason{Code: "invalid-program-signature", Message: "The program header or signature was invalid."})
+			result.ChecksReady = true
 			return result
 		case signature.Trusted:
-			return couldNotCheck(result, "malware-match-check-pending", "The program signature is trusted, but malware-pattern checks are not available yet.")
+			result.Verdict = NoWarningSignsFound
+			result.Message = "No warning signs were found by the signature and local pattern checks. New or unknown threats can still be missed."
+			result.ChecksReady = true
+			return result
 		default:
 			return couldNotCheck(result, "program-signature-unavailable", "Parakh could not verify this program's signature on this system.")
 		}
@@ -300,6 +390,7 @@ func decide(result Result) Result {
 		result.Verdict = BeCareful
 		result.Message = "Be careful. This file can start code or mount content. Only use it if you expected it and verified the sender."
 		result.Reasons = append(result.Reasons, Reason{Code: "active-file-type", Message: "Scripts, shortcuts, and disk images can trigger actions when opened."})
+		result.ChecksReady = true
 		return result
 	default:
 		return couldNotCheck(result, "file-type-unknown", "Parakh could not identify this file type well enough to check it.")

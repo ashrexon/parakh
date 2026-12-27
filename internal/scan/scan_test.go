@@ -45,13 +45,71 @@ func TestAnalyzeProgramRenamedAsPDFReturnsDontOpen(t *testing.T) {
 	}
 }
 
-func TestAnalyzePDFDoesNotReturnCleanBeforeActiveContentStage(t *testing.T) {
+func TestAnalyzePDFWithNoActionMarkersReturnsCaveatedResult(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "report.pdf")
-	if err := os.WriteFile(path, []byte("%PDF-1.7\nsmall harmless fixture"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("%PDF-1.7\n%%EOF\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := Analyze(path).Verdict; got != CouldNotCheck {
-		t.Fatalf("verdict = %q, want %q before PDF checks exist", got, CouldNotCheck)
+	result := Analyze(path)
+	if result.Verdict != NoWarningSignsFound || !result.ChecksReady {
+		t.Fatalf("unexpected PDF result: %#v", result)
+	}
+}
+
+func TestAnalyzePDFActionReturnsBeCareful(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "action.pdf")
+	if err := os.WriteFile(path, []byte("%PDF-1.7\n<< /OpenAction 5 0 R /JS 6 0 R >>\n%%EOF"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result := Analyze(path)
+	if result.Verdict != BeCareful || !result.ChecksReady || len(result.Reasons) == 0 {
+		t.Fatalf("unexpected PDF action result: %#v", result)
+	}
+}
+
+func TestAnalyzeOfficeMacroProjectReturnsBeCareful(t *testing.T) {
+	data := zipEntries(t, map[string][]byte{
+		"[Content_Types].xml": []byte(`<Types/>`),
+		"word/vbaProject.bin": []byte("harmless macro-project fixture"),
+	})
+	path := filepath.Join(t.TempDir(), "macro-enabled.docm")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result := Analyze(path)
+	if result.Verdict != BeCareful || !result.ChecksReady {
+		t.Fatalf("unexpected Office result: %#v", result)
+	}
+	if !hasReason(result.Reasons, "office-macro-project") {
+		t.Fatalf("missing macro reason: %#v", result.Reasons)
+	}
+}
+
+func TestAnalyzeEICARTestStringMatchesBundledYARARule(t *testing.T) {
+	fixture := []byte(`X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*`)
+	path := filepath.Join(t.TempDir(), "eicar-test.txt")
+	if err := os.WriteFile(path, fixture, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result := Analyze(path)
+	if result.Verdict != DontOpen || len(result.RuleMatches) != 1 || result.RuleMatches[0] != "parakh_eicar_test_string" {
+		t.Fatalf("unexpected YARA result: %#v", result)
+	}
+}
+
+func TestAnalyzeEICARInsideZipMatchesDecompressedMember(t *testing.T) {
+	fixture := append(bytes.Repeat([]byte("A"), 4096), []byte(`X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*`)...)
+	data := zipBytes(t, "test-string.txt", fixture)
+	if bytes.Contains(data, []byte("EICAR-STANDARD-ANTIVIRUS-TEST-FILE")) {
+		t.Fatal("test ZIP unexpectedly contains the uncompressed rule text")
+	}
+	path := filepath.Join(t.TempDir(), "test-fixture.zip")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result := Analyze(path)
+	if result.Verdict != DontOpen || len(result.ArchiveItems) != 1 || len(result.ArchiveItems[0].RuleMatches) != 1 {
+		t.Fatalf("unexpected archive YARA result: %#v", result)
 	}
 }
 
@@ -269,4 +327,13 @@ func isoFixture() []byte {
 	data := make([]byte, 0x8006)
 	copy(data[0x8001:0x8006], "CD001")
 	return data
+}
+
+func hasReason(reasons []Reason, code string) bool {
+	for _, reason := range reasons {
+		if reason.Code == code {
+			return true
+		}
+	}
+	return false
 }
