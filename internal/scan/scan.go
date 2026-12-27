@@ -1,0 +1,168 @@
+package scan
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/ashrexon/parakh/internal/filetype"
+	"github.com/ashrexon/parakh/internal/namecheck"
+)
+
+const MaxFileBytes int64 = 200 << 20
+const signatureBytes = 0x8006
+
+type Verdict string
+
+const (
+	DontOpen            Verdict = "dont_open"
+	BeCareful           Verdict = "be_careful"
+	CouldNotCheck       Verdict = "could_not_check"
+	NoWarningSignsFound Verdict = "no_warning_signs_found"
+)
+
+type Reason struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+type Result struct {
+	FileName    string        `json:"file_name"`
+	SHA256      string        `json:"sha256,omitempty"`
+	Detected    filetype.Info `json:"detected_type"`
+	Extension   string        `json:"extension,omitempty"`
+	Verdict     Verdict       `json:"verdict"`
+	Message     string        `json:"message"`
+	Reasons     []Reason      `json:"reasons"`
+	ChecksReady bool          `json:"checks_complete_for_type"`
+}
+
+func Analyze(path string) Result {
+	name := filepath.Base(path)
+	result := Result{FileName: name, Extension: strings.ToLower(filepath.Ext(name)), Reasons: []Reason{}}
+	if name == "." || name == string(filepath.Separator) || name == "" {
+		return couldNotCheck(result, "invalid-path", "Choose a regular file to check.")
+	}
+
+	info, err := os.Lstat(path)
+	if err != nil {
+		return couldNotCheck(result, "file-unavailable", "Parakh could not access this file.")
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return couldNotCheck(result, "not-regular-file", "Parakh only checks regular files, not links, folders, or special devices.")
+	}
+	if info.Size() > MaxFileBytes {
+		return couldNotCheck(result, "file-size-limit", "This file is larger than Parakh's 200 MB check limit.")
+	}
+
+	f, err := os.Open(path)
+	if err != nil {
+		return couldNotCheck(result, "file-open-failed", "Parakh could not read this file.")
+	}
+	defer f.Close()
+	openedInfo, err := f.Stat()
+	if err != nil || !openedInfo.Mode().IsRegular() {
+		return couldNotCheck(result, "file-changed", "The file changed while Parakh was preparing to check it.")
+	}
+	if openedInfo.Size() > MaxFileBytes {
+		return couldNotCheck(result, "file-size-limit", "This file is larger than Parakh's 200 MB check limit.")
+	}
+
+	maxPrefix := signatureBytes
+	if openedInfo.Size() < int64(maxPrefix) {
+		maxPrefix = int(openedInfo.Size())
+	}
+	prefix := make([]byte, maxPrefix)
+	n, readErr := io.ReadFull(f, prefix)
+	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
+		return couldNotCheck(result, "file-read-failed", "Parakh could not finish reading this file.")
+	}
+	prefix = prefix[:n]
+	result.Detected = filetype.Detect(name, prefix)
+
+	h := sha256.New()
+	_, _ = h.Write(prefix)
+	remainingLimit := MaxFileBytes - int64(n) + 1
+	if remainingLimit < 1 {
+		remainingLimit = 1
+	}
+	read, err := io.Copy(h, io.LimitReader(f, remainingLimit))
+	if err != nil {
+		return couldNotCheck(result, "file-read-failed", "Parakh could not finish reading this file.")
+	}
+	if int64(n)+read > MaxFileBytes {
+		return couldNotCheck(result, "file-size-limit", "This file grew past Parakh's 200 MB check limit while it was being read.")
+	}
+	if int64(n)+read != openedInfo.Size() {
+		return couldNotCheck(result, "file-changed", "The file changed while Parakh was checking it.")
+	}
+	result.SHA256 = hex.EncodeToString(h.Sum(nil))
+
+	findings := namecheck.Check(name)
+	for _, finding := range findings {
+		result.Reasons = append(result.Reasons, Reason{Code: finding.Code, Message: finding.Message})
+	}
+	return decide(result)
+}
+
+func decide(result Result) Result {
+	kind := result.Detected.Kind
+	if kind == filetype.WindowsProgram && (namecheck.HasDocumentExtension(result.FileName) || namecheck.LooksLikeDocumentPretendingToBeProgram(result.FileName)) {
+		result.Verdict = DontOpen
+		result.Message = "Don't open this file. Its contents look like a program, but its name is dressed up as a document."
+		result.Reasons = append(result.Reasons, Reason{Code: "program-disguised-as-document", Message: "The file has a confirmed Windows executable signature, but its name ends in or imitates a document extension."})
+		result.ChecksReady = true
+		return result
+	}
+	if len(result.Reasons) > 0 {
+		result.Verdict = BeCareful
+		result.Message = "Be careful. The file name has a trick that should be checked before you open it."
+		return result
+	}
+
+	switch kind {
+	case filetype.PNGImage, filetype.JPEGImage, filetype.GIFImage, filetype.PlainText:
+		result.Verdict = NoWarningSignsFound
+		result.Message = "No warning signs were found by the checks available here. New or unknown threats can still be missed."
+		result.ChecksReady = true
+	case filetype.PDFDocument, filetype.OLEDocument:
+		return couldNotCheck(result, "active-content-check-pending", "Parakh identified this document, but its active-content checks are not available yet.")
+	case filetype.ZIPArchive, filetype.GZIPArchive, filetype.RARArchive, filetype.SevenZip:
+		return couldNotCheck(result, "archive-check-pending", "Parakh identified an archive, but its contents have not been checked yet.")
+	case filetype.WindowsProgram, filetype.ELFProgram, filetype.MachOProgram:
+		return couldNotCheck(result, "program-signature-check-pending", "Parakh identified a program, but its signature and companion-file checks are not available yet.")
+	case filetype.Script, filetype.Shortcut, filetype.ISOImage:
+		return couldNotCheck(result, "active-file-check-pending", "Parakh identified an active file type, but its checks are not available yet.")
+	default:
+		return couldNotCheck(result, "file-type-unknown", "Parakh could not identify this file type well enough to check it.")
+	}
+	return result
+}
+
+func couldNotCheck(result Result, code, message string) Result {
+	result.Verdict = CouldNotCheck
+	result.Message = "Couldn't check this file. " + message
+	result.ChecksReady = false
+	result.Reasons = append(result.Reasons, Reason{Code: code, Message: message})
+	return result
+}
+
+func HumanVerdict(v Verdict) string {
+	switch v {
+	case DontOpen:
+		return "DON'T OPEN"
+	case BeCareful:
+		return "BE CAREFUL"
+	case CouldNotCheck:
+		return "COULDN'T CHECK"
+	case NoWarningSignsFound:
+		return "NO WARNING SIGNS FOUND"
+	default:
+		return fmt.Sprintf("UNKNOWN VERDICT (%s)", v)
+	}
+}

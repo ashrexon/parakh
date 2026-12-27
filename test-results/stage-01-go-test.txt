@@ -1,0 +1,4 @@
+ok  	github.com/ashrexon/parakh/cmd/parakh	0.005s
+ok  	github.com/ashrexon/parakh/internal/filetype	(cached)
+ok  	github.com/ashrexon/parakh/internal/namecheck	0.023s
+ok  	github.com/ashrexon/parakh/internal/scan	0.010s
