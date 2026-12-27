@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0d100e" />
+    <title>Parakh | Local file check</title>
+  </head>
+  <body>
+    <div class="app-frame">
+      <aside class="rail" aria-label="Main navigation">
+        <a class="brand-mark" href="#home" aria-label="Parakh home">P<span>.</span></a>
+        <nav class="rail-nav">
+          <button class="rail-button is-active" data-page="home" aria-label="Check a file" title="Check a file">
+            <span class="rail-glyph glyph-scan" aria-hidden="true"></span>
+          </button>
+          <button class="rail-button" data-page="history" aria-label="History" title="History">
+            <span class="rail-glyph glyph-history" aria-hidden="true"></span>
+          </button>
+        </nav>
+        <div class="rail-bottom"><span class="rail-dot"></span><span>LOCAL</span></div>
+      </aside>
+
+      <div class="workspace">
+        <header class="topbar">
+          <div class="topbar-brand"><span class="wordmark">PARAKH</span><span class="brand-language">परख</span></div>
+          <div class="local-badge"><span class="pulse-dot"></span><span>On this computer</span></div>
+        </header>
+
+        <main>
+          <section id="home-page" class="page is-visible" aria-labelledby="page-title">
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">A MOMENT BEFORE OPENING</p>
+                <h1 id="page-title">Pause. <em>Then</em> open.</h1>
+                <p class="heading-copy">Check a file on your computer and get a clear explanation of what stood out.</p>
+              </div>
+              <div class="heading-index"><span>01</span><i></i><span>LOCAL CHECK</span></div>
+            </div>
+
+            <div class="home-grid">
+              <section class="check-column" aria-label="Check a file">
+                <div id="scan-dropzone" class="dropzone" data-file-drop-target>
+                  <div class="drop-art" aria-hidden="true">
+                    <span class="art-corner corner-a"></span><span class="art-corner corner-b"></span>
+                    <span class="art-file"><i></i><i></i><i></i><b>?</b></span>
+                    <span class="art-orbit orbit-a"></span><span class="art-orbit orbit-b"></span>
+                    <span class="art-spark spark-a">+</span><span class="art-spark spark-b">+</span>
+                  </div>
+                  <p class="drop-kicker">A LOCAL-ONLY CHECK</p>
+                  <h2>Bring the file here.</h2>
+                  <p class="drop-copy">Drop one or more files. Nothing is opened, uploaded or removed.</p>
+                  <div class="pick-actions"><button id="choose-file" class="button button-primary" type="button"><span class="button-icon">↗</span> Choose a file</button><button id="choose-folder" class="button button-secondary" type="button">Choose a folder</button></div>
+                  <p class="drop-footnote">Up to 10 items at a time <span>·</span> folder checks are capped</p>
+                  <div class="drop-corner-label">DROP ZONE <span>↘</span></div>
+                </div>
+
+                <section id="result-card" class="result-card is-hidden" aria-live="polite">
+                  <div class="result-topline"><span id="result-label" class="result-label">CHECK RESULT</span><span id="result-time" class="result-time"></span></div>
+                  <div class="result-heading-row">
+                    <div id="verdict-mark" class="verdict-mark" aria-hidden="true"></div>
+                    <div class="result-heading-copy"><h2 id="verdict-title"></h2><p id="result-file"></p></div>
+                  </div>
+                  <p id="result-message" class="result-message"></p>
+                  <ul id="reason-list" class="reason-list"></ul>
+                  <div id="batch-results" class="batch-results is-hidden"></div>
+                  <p id="result-notice" class="result-notice is-hidden"></p>
+                  <div class="result-actions">
+                    <button id="details-toggle" class="button button-quiet" type="button" aria-expanded="false">Show technical details <span>＋</span></button>
+                    <button id="report-button" class="button button-outline is-hidden" type="button">Save text report <span>↗</span></button>
+                  </div>
+                  <div id="technical-details" class="technical-details is-hidden"></div>
+                  <div class="result-disclaimer"><span class="disclaimer-line"></span><span>A check can miss new or unknown threats. Keep endpoint protection on.</span></div>
+                </section>
+
+                <section class="recent-section" aria-labelledby="recent-title">
+                  <div class="section-head"><div><p class="eyebrow">ON THIS DEVICE</p><h2 id="recent-title">Recent checks</h2></div><button id="view-history" class="text-button" type="button">Open history <span>↗</span></button></div>
+                  <div id="recent-list" class="recent-list"><div class="empty-row">Your recent checks will appear here.</div></div>
+                </section>
+              </section>
+
+              <aside class="side-column">
+                <section class="side-card how-card">
+                  <div class="side-card-top"><span class="side-number">A / 03</span><span class="side-card-icon icon-crosshair" aria-hidden="true"></span></div>
+                  <p class="eyebrow">WHAT PARAKH DOES</p>
+                  <h2>Look closer.<br /><em>Stay in control.</em></h2>
+                  <div class="check-steps">
+                    <div class="check-step"><span>01</span><p><b>Identify</b><small>Read the file’s actual type.</small></p></div>
+                    <div class="check-step"><span>02</span><p><b>Inspect</b><small>Check bounded contents and actions.</small></p></div>
+                    <div class="check-step"><span>03</span><p><b>Explain</b><small>Show what was found, in plain words.</small></p></div>
+                  </div>
+                  <div class="side-card-foot"><span>NO CLOUD</span><span>NO AUTO-DELETE</span></div>
+                </section>
+
+                <section class="coverage-card">
+                  <div class="coverage-top"><span class="coverage-symbol">!</span><span class="eyebrow">EARLY BUILD · COVERAGE NOTE</span></div>
+                  <h2>Pattern matching is limited.</h2>
+                  <p>This build contains only a harmless test signature. It does not provide broad malware-signature coverage.</p>
+                  <div class="coverage-rule"><span>YARA-X</span><span>TEST RULE ONLY</span></div>
+                </section>
+
+                <div class="privacy-note"><span class="privacy-icon" aria-hidden="true">⌑</span><p><b>Your file stays yours.</b><br />Parakh checks a read-only handle in a separate worker. It never launches the file.</p></div>
+              </aside>
+            </div>
+          </section>
+
+          <section id="history-page" class="page" aria-labelledby="history-title">
+            <div class="page-heading history-heading">
+              <div><p class="eyebrow">LOCAL RECORD · STORED ON THIS DEVICE</p><h1 id="history-title">A clear <em>trail.</em></h1><p class="heading-copy">Past results stay here, on this computer. Parakh does not keep the original files or their full paths.</p></div>
+              <button id="back-to-check" class="button button-outline" type="button">← Back to check</button>
+            </div>
+            <div id="history-list" class="history-list"><div class="empty-row">Loading local history…</div></div>
+          </section>
+        </main>
+
+        <footer class="app-footer"><span>PARAKH <b>0.1</b></span><span>LOCAL FIRST · NEVER A “SAFE” VERDICT</span><span>ASHREXON / SECURITY TOOLS</span></footer>
+      </div>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

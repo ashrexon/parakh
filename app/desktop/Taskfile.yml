@@ -1,0 +1,32 @@
+version: '3'
+
+vars:
+  APP_NAME: parakh
+  BIN_DIR: bin
+  GOOS: '{{.GOOS | default OS}}'
+  ARCH: '{{.ARCH | default ARCH}}'
+  EXTRA_TAGS: '{{.EXTRA_TAGS | default "desktop,static_link"}}'
+  EXE_SUFFIX: '{{if eq .GOOS "windows"}}.exe{{end}}'
+
+tasks:
+  build:
+    summary: Bundle the local frontend and build the Parakh desktop app
+    cmds:
+      - npm ci --prefix frontend
+      - npm run build --prefix frontend
+      - cmd: mkdir -p {{.BIN_DIR}}
+        platforms: [linux, darwin]
+      - cmd: powershell -NoProfile -Command "New-Item -ItemType Directory -Force -Path {{.BIN_DIR}} | Out-Null"
+        platforms: [windows]
+      - go build -tags '{{.EXTRA_TAGS}}' -o {{.BIN_DIR}}/{{.APP_NAME}}{{.EXE_SUFFIX}} .
+    env:
+      GOOS: '{{.GOOS}}'
+      GOARCH: '{{.ARCH}}'
+
+  run:
+    summary: Run a previously built Parakh desktop app
+    cmds:
+      - cmd: ./{{.BIN_DIR}}/{{.APP_NAME}}
+        platforms: [linux, darwin]
+      - cmd: .\{{.BIN_DIR}}\{{.APP_NAME}}.exe
+        platforms: [windows]

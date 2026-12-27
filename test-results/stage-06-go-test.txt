@@ -1,0 +1,15 @@
+?   	github.com/ashrexon/parakh/app/desktop	[no test files]
+ok  	github.com/ashrexon/parakh/cmd/parakh	7.195s
+?   	github.com/ashrexon/parakh/cmd/worker	[no test files]
+ok  	github.com/ashrexon/parakh/internal/appcore	0.894s
+ok  	github.com/ashrexon/parakh/internal/archivecheck	0.006s
+ok  	github.com/ashrexon/parakh/internal/filetype	0.007s
+ok  	github.com/ashrexon/parakh/internal/history	0.937s
+ok  	github.com/ashrexon/parakh/internal/namecheck	0.008s
+ok  	github.com/ashrexon/parakh/internal/officecheck	0.152s
+ok  	github.com/ashrexon/parakh/internal/pdfcheck	0.011s
+ok  	github.com/ashrexon/parakh/internal/pecheck	0.009s
+ok  	github.com/ashrexon/parakh/internal/scan	0.054s
+ok  	github.com/ashrexon/parakh/internal/signature	0.005s
+ok  	github.com/ashrexon/parakh/internal/worker	14.697s
+ok  	github.com/ashrexon/parakh/internal/yxscan	0.024s

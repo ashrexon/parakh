@@ -1,5 +1,8 @@
 /bin/
+app/desktop/bin/
 /dist/
+**/node_modules/
+app/desktop/frontend/dist/
 *.exe
 *.msi
 *.test

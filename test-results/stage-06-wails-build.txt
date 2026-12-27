@@ -1,0 +1,29 @@
+Wails v3.2.0 › Build
+task: [build] npm ci --prefix frontend
+
+added 18 packages, and audited 19 packages in 1s
+
+9 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+task: [build] npm run build --prefix frontend
+
+> parakh-desktop@0.1.0 build
+> vite build --mode production
+
+vite v8.4.6 building client environment for production...
+transforming...
+✓ 41 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                  8.17 kB │ gzip:  2.56 kB
+dist/assets/index-jKGLTZYD.css  18.46 kB │ gzip:  5.21 kB
+dist/assets/index-CBBFGF0v.js   38.72 kB │ gzip: 12.75 kB
+
+✓ built in 125ms
+task: [build] mkdir -p bin
+task: [build] go build -tags 'desktop,purego,static_link' -o bin/parakh .
+
+Need documentation? Run: ]8;;https://v3.wails.io/getting-started/your-first-app/\wails3 docs]8;;\
+ ♥   If Wails is useful to you or your company, please consider sponsoring the project: ]8;;https://github.com/sponsors/leaanthony\wails3 sponsor]8;;\

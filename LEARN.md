@@ -70,3 +70,17 @@ Office Open XML packages are ZIPs too. Parakh looks for macro projects, embedded
 4. Why can an Office external relationship or embedded object deserve a warning without proving the document is malicious?
 5. Why must future YARA rule updates be signed and license-reviewed before Parakh accepts them?
 
+## Stage 6: desktop workflow, history, and reports
+
+The Wails window uses native file selection and operating-system file-drop events. The web UI sends only a path to the Go service; the existing worker still owns every byte read. It never calls a previewer or launches a selected file. Display text from a filename, archive entry, or stored result is inserted as text, not interpreted as HTML.
+
+When a folder is selected, the parent enumerates names and file metadata only, skips links and special files, and checks each regular file separately through the worker. Folder traversal stops after 2,048 entries or five seconds; file checks stop after 100 files or two minutes. The interface reports skipped or unvisited items and does not invent a single folder-wide clean result. SQLite history retains up to 500 result records, including hashes and names, but not file bytes or the original full path. Users can remove entries or save a text report. The screen and report both warn that the current YARA-X rules are only a harmless EICAR test signature.
+
+### Questions
+
+1. Why does the desktop interface pass a path to the worker instead of reading the file in JavaScript?
+2. Why does a folder result contain separate file results instead of one folder verdict?
+3. What does the 100-file folder cap protect, and how does the UI disclose unvisited files?
+4. Why does local history omit the original full path and file bytes?
+5. Why must the EICAR-only coverage warning appear in both the interface and exported reports?
+
