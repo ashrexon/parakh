@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
+	"github.com/ashrexon/parakh/internal/archivecheck"
 	"github.com/ashrexon/parakh/internal/filetype"
 	"github.com/ashrexon/parakh/internal/namecheck"
 )
@@ -32,14 +34,26 @@ type Reason struct {
 }
 
 type Result struct {
-	FileName    string        `json:"file_name"`
-	SHA256      string        `json:"sha256,omitempty"`
-	Detected    filetype.Info `json:"detected_type"`
-	Extension   string        `json:"extension,omitempty"`
-	Verdict     Verdict       `json:"verdict"`
-	Message     string        `json:"message"`
-	Reasons     []Reason      `json:"reasons"`
-	ChecksReady bool          `json:"checks_complete_for_type"`
+	FileName       string        `json:"file_name"`
+	SHA256         string        `json:"sha256,omitempty"`
+	Detected       filetype.Info `json:"detected_type"`
+	Extension      string        `json:"extension,omitempty"`
+	Verdict        Verdict       `json:"verdict"`
+	Message        string        `json:"message"`
+	Reasons        []Reason      `json:"reasons"`
+	ChecksReady    bool          `json:"checks_complete_for_type"`
+	ArchiveEntries int           `json:"archive_entries,omitempty"`
+	ExpandedBytes  uint64        `json:"archive_unpacked_bytes,omitempty"`
+	ArchiveItems   []ArchiveItem `json:"archive_items,omitempty"`
+}
+
+type ArchiveItem struct {
+	Name     string        `json:"name"`
+	Detected filetype.Info `json:"detected_type"`
+	SHA256   string        `json:"sha256"`
+	Verdict  Verdict       `json:"verdict"`
+	Message  string        `json:"message"`
+	Reasons  []Reason      `json:"reasons,omitempty"`
 }
 
 func Analyze(path string) Result {
@@ -107,7 +121,80 @@ func Analyze(path string) Result {
 	for _, finding := range findings {
 		result.Reasons = append(result.Reasons, Reason{Code: finding.Code, Message: finding.Message})
 	}
+	if result.Detected.Kind == filetype.ZIPArchive {
+		return analyzeArchive(result, f, openedInfo.Size())
+	}
 	return decide(result)
+}
+
+func analyzeArchive(result Result, reader io.ReaderAt, size int64) Result {
+	report, archiveErr := archivecheck.Inspect(reader, size, result.FileName)
+	result.ArchiveEntries = len(report.Members)
+	result.ExpandedBytes = report.TotalUnpackedBytes
+	result.ArchiveItems = make([]ArchiveItem, 0, len(report.Members))
+	needsCheck := archiveErr != nil
+	beCareful := false
+	var doNotOpen *ArchiveItem
+
+	for _, member := range report.Members {
+		base := path.Base(strings.ReplaceAll(member.Name, "\\", "/"))
+		itemResult := decide(Result{
+			FileName:  base,
+			Extension: strings.ToLower(filepath.Ext(base)),
+			Detected:  member.Type,
+			Reasons:   []Reason{},
+		})
+		if member.Type.Kind == filetype.ZIPArchive && len(member.NameFindings) == 0 {
+			continue
+		}
+		item := ArchiveItem{
+			Name:     member.Name,
+			Detected: member.Type,
+			SHA256:   member.SHA256,
+			Verdict:  itemResult.Verdict,
+			Message:  itemResult.Message,
+			Reasons:  itemResult.Reasons,
+		}
+		result.ArchiveItems = append(result.ArchiveItems, item)
+		switch itemResult.Verdict {
+		case DontOpen:
+			if doNotOpen == nil {
+				copy := item
+				doNotOpen = &copy
+			}
+		case CouldNotCheck:
+			needsCheck = true
+		case BeCareful:
+			beCareful = true
+		}
+	}
+
+	if doNotOpen != nil {
+		result.Verdict = DontOpen
+		result.Message = "Don't open this archive. It contains a program dressed up as a document."
+		result.Reasons = append(result.Reasons, Reason{Code: "dangerous-archive-member", Message: "Inside the archive: " + doNotOpen.Name + ". " + doNotOpen.Message})
+		result.ChecksReady = true
+		return result
+	}
+	if archiveErr != nil {
+		if errors.Is(archiveErr, archivecheck.ErrLimit) {
+			result.Reasons = append(result.Reasons, Reason{Code: "archive-limit", Message: "The archive exceeded a safety limit for file size, total unpacked data, entry count, or nesting depth."})
+		} else {
+			result.Reasons = append(result.Reasons, Reason{Code: "archive-unreadable", Message: "The archive is damaged, password-protected, or uses a format Parakh could not inspect."})
+		}
+	}
+	if needsCheck {
+		return couldNotCheck(result, "archive-incomplete-check", "Parakh could not fully check every file in this archive.")
+	}
+	if beCareful {
+		result.Verdict = BeCareful
+		result.Message = "Be careful. A file name inside this archive has a trick that should be checked before opening it."
+		return result
+	}
+	result.Verdict = NoWarningSignsFound
+	result.Message = "No warning signs were found in the archive checks available here. New or unknown threats can still be missed."
+	result.ChecksReady = true
+	return result
 }
 
 func decide(result Result) Result {

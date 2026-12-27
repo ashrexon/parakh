@@ -14,3 +14,17 @@ Verdicts are rule-based, not scores. “No warning signs found” means the chec
 4. Why do ZIP and PDF files return “Couldn’t check” before their deeper checks exist?
 5. What kinds of mistakes could a filename-only heuristic make?
 
+## Stage 2: nested ZIPs without extraction
+
+Parakh reads archive entries through Go's ZIP reader and never recreates their paths on disk. Each entry is streamed through a bounded reader; nested ZIP bytes are retained only in memory and only within the same limits. Declared sizes are checked before decompression, actual bytes are counted while reading, and CRC/format errors prevent a clean result. The plan's limits are 200 MB per file, 1 GB total expanded data, 5,000 entries per archive, and five archive levels.
+
+The integration test builds harmless nested ZIP fixtures and puts a harmless PE-shaped byte fixture inside one under the name `invoice.pdf.exe`. Parakh identifies the content/name mismatch and returns “Don't open.” A separate crafted ZIP header declares a member larger than the cap; Parakh rejects it before inflating the member.
+
+### Questions
+
+1. Why is `zip.NewReader` safer here than extracting each member to a temporary folder?
+2. Why check both the declared uncompressed size and the bytes actually read?
+3. What does the 1 GB expanded-data budget protect against?
+4. Why should a corrupted CRC or password-protected member prevent a clean result?
+5. Why is a bounded parser still not a substitute for the restricted worker planned in Stage 4?
+

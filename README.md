@@ -6,7 +6,7 @@ This repository is at an early development stage. The current implementation is 
 
 ## Current stage
 
-Stage 1 implements file signature identification, SHA-256, filename-trick checks, conservative verdict rules, and JSON output. ZIP contents, signatures, Office/PDF active content, isolation, GUI, translations, and watching are not implemented yet. Files that need those checks return “Couldn’t check” rather than a clean result.
+Stages 1 and 2 implement file signature identification, SHA-256, filename-trick checks, conservative verdict rules, JSON output, and bounded nested-ZIP inspection without extracting files. Program signatures, companion DLL checks, Office/PDF active content, worker isolation, GUI, translations, and watching are not implemented yet. Files that need those checks return “Couldn't check” rather than a clean result.
 
 ## Build and test
 

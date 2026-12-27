@@ -1,0 +1,105 @@
+package archivecheck
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"testing"
+)
+
+func TestInspectReadsNestedArchiveWithoutWritingFiles(t *testing.T) {
+	inner := makeZip(t, map[string][]byte{"invoice.pdf.exe": []byte("plain fixture")})
+	outer := makeZip(t, map[string][]byte{"nested.zip": inner})
+	reader := bytes.NewReader(outer)
+	report, err := Inspect(reader, int64(len(outer)), "bundle.zip")
+	if err != nil {
+		t.Fatalf("Inspect() error = %v", err)
+	}
+	if report.Archives != 2 || len(report.Members) != 2 {
+		t.Fatalf("report archives/members = %d/%d, want 2/2", report.Archives, len(report.Members))
+	}
+	if report.Members[1].Name != "bundle.zip!nested.zip!invoice.pdf.exe" {
+		t.Fatalf("nested member name = %q", report.Members[1].Name)
+	}
+}
+
+func TestInspectEnforcesEntryCountAndTotalUnpackedLimits(t *testing.T) {
+	data := makeZip(t, map[string][]byte{"a.txt": []byte("aa"), "b.txt": []byte("bb"), "c.txt": []byte("cc")})
+	limits := DefaultLimits
+	limits.MaxFilesPerArchive = 2
+	if _, err := InspectWithLimits(bytes.NewReader(data), int64(len(data)), "many.zip", limits); !errors.Is(err, ErrLimit) {
+		t.Fatalf("entry-count error = %v, want ErrLimit", err)
+	}
+
+	limits = DefaultLimits
+	limits.MaxTotalUnpackedBytes = 3
+	if _, err := InspectWithLimits(bytes.NewReader(data), int64(len(data)), "expanded.zip", limits); !errors.Is(err, ErrLimit) {
+		t.Fatalf("total-size error = %v, want ErrLimit", err)
+	}
+}
+
+func TestInspectEnforcesPerFileAndDepthLimits(t *testing.T) {
+	large := make([]byte, 300)
+	data := makeZip(t, map[string][]byte{"large.txt": large})
+	limits := DefaultLimits
+	limits.MaxFileBytes = 256
+	if _, err := InspectWithLimits(bytes.NewReader(data), int64(len(data)), "large.zip", limits); !errors.Is(err, ErrLimit) {
+		t.Fatalf("per-file error = %v, want ErrLimit", err)
+	}
+
+	inner := makeZip(t, map[string][]byte{"note.txt": []byte("ok")})
+	middle := makeZip(t, map[string][]byte{"inner.zip": inner})
+	outer := makeZip(t, map[string][]byte{"middle.zip": middle})
+	limits = DefaultLimits
+	limits.MaxArchiveDepth = 2
+	if _, err := InspectWithLimits(bytes.NewReader(outer), int64(len(outer)), "outer.zip", limits); !errors.Is(err, ErrLimit) {
+		t.Fatalf("depth error = %v, want ErrLimit", err)
+	}
+}
+
+func TestInspectRejectsDeclaredZipBombBeforeInflating(t *testing.T) {
+	data := makeZip(t, map[string][]byte{"payload.bin": []byte("x")})
+	patched := false
+	for i := 0; i+30 <= len(data); i++ {
+		if bytes.Equal(data[i:i+4], []byte{'P', 'K', 3, 4}) && i+26 <= len(data) {
+			binary.LittleEndian.PutUint32(data[i+22:i+26], uint32(MaxFileBytes+1))
+			patched = true
+		}
+		if bytes.Equal(data[i:i+4], []byte{'P', 'K', 1, 2}) && i+28 <= len(data) {
+			binary.LittleEndian.PutUint32(data[i+24:i+28], uint32(MaxFileBytes+1))
+			patched = true
+		}
+	}
+	if !patched {
+		t.Fatal("test ZIP headers were not found")
+	}
+	if _, err := Inspect(bytes.NewReader(data), int64(len(data)), "bomb.zip"); !errors.Is(err, ErrLimit) {
+		t.Fatalf("bomb error = %v, want ErrLimit", err)
+	}
+}
+
+func TestDefaultLimitsMatchPlan(t *testing.T) {
+	if DefaultLimits.MaxFileBytes != 200<<20 || DefaultLimits.MaxTotalUnpackedBytes != 1<<30 || DefaultLimits.MaxFilesPerArchive != 5000 || DefaultLimits.MaxArchiveDepth != 5 {
+		t.Fatalf("unexpected plan limits: %#v", DefaultLimits)
+	}
+}
+
+func makeZip(t *testing.T, files map[string][]byte) []byte {
+	t.Helper()
+	var output bytes.Buffer
+	w := zip.NewWriter(&output)
+	for name, content := range files {
+		entry, err := w.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := entry.Write(content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return output.Bytes()
+}
