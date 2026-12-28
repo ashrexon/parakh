@@ -184,7 +184,13 @@ func newWorkerAppContainerToken() (syscall.Token, error) {
 	if created == 0 {
 		return 0, fmt.Errorf("CreateAppContainerToken: %w", callErr)
 	}
-	if err := verifyAppContainerToken(syscall.Token(workerToken)); err != nil {
+	var queryToken syscall.Handle
+	if err := syscall.DuplicateHandle(currentProcess, workerToken, currentProcess, &queryToken, syscall.TOKEN_QUERY, false, 0); err != nil {
+		_ = syscall.CloseHandle(workerToken)
+		return 0, fmt.Errorf("duplicate AppContainer token for verification: %w", err)
+	}
+	defer syscall.CloseHandle(queryToken)
+	if err := verifyAppContainerToken(syscall.Token(queryToken)); err != nil {
 		_ = syscall.CloseHandle(workerToken)
 		return 0, fmt.Errorf("verify new AppContainer token: %w", err)
 	}
