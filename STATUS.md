@@ -29,7 +29,7 @@ Last updated: 2026-12-28
 - The manual Windows 11 VM checklist has not been completed by a human.
 - No trusted Authenticode fixture is included; Windows tests cover harmless unsigned, invalid-certificate, and unavailable-file cases. A trusted-signer runtime case remains for a future Windows VM check.
 - A reviewed and licensed broad known-malware rule corpus, signed rule updates, clean-machine usability review, Hindi language review, installer signing, and a release SBOM remain absent. Parakh must not be described as a complete antivirus or production malware detector.
-- The current implementation's Linux test/vet pass predates this documentation/evidence commit. Rerun both on the final local HEAD and save output in `test-results/validation-<commit>/`; the directory is ignored so the logs can include the exact commit hash without changing that commit. The three fresh fuzz runs above are saved against the exact source commit.
+- The final local commit's Linux tagged test/vet logs are saved under `test-results/validation-<commit>/` with the exact commit hash. That generated directory is ignored so recording the logs does not change the tested commit. The three fresh fuzz runs above are saved against the exact source commit.
 
 ## Known Problems
 
