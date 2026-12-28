@@ -39,7 +39,7 @@ Last updated: 2026-12-28
 - The watcher runs only while Parakh is open, monitors direct children, schedules at most ten checks per poll, and reads at most 16,384 directory entries per root per poll. It reports when a limit is hit.
 - Malformed legacy compound-file fuzz inputs sometimes cause long CPU-heavy intervals before the reader returns; the full 10-minute fuzz pass completed without a crash. The worker's time limit remains fail-closed, but a difficult file can take up to the configured limit to return “Couldn't check.”
 - The Windows installer is unsigned and may need network access to install Microsoft's WebView2 runtime. That setup traffic is separate from checking files.
-- Private-repository access cannot currently be verified through the connected GitHub app or the machine's existing Git credential; both metadata requests return 404. No push was made. Before pushing, restore authenticated access that can read the private repo and update workflow files, then verify the repository's `private` flag is true immediately before the push. Never send the credential in chat.
+- The stored GitHub credential verified that `ashrexon/parakh` is private, but GitHub rejected the push because this credential lacks the `workflow` scope needed to create/update `.github/workflows/ci.yml`. No remote refs changed. Add that permission to the credential used by this machine, then recheck the private flag before retrying. Never send the credential in chat.
 
 ## Human Checks Still Required
 
