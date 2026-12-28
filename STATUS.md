@@ -14,8 +14,8 @@ Last updated: 2026-12-28
 
 ## Tested
 
-- Hosted Actions run `52280389650` passed on implementation commit `e69a6cc71e5c520f4d2bbce8e3a1b7ba5fa419e7`. Linux test/vet and desktop build passed. Windows test/vet, worker network denial against a live loopback listener, Job Object CPU/memory limits, crash/timeout handling, signature checks, app/worker build, installer build, install, launch, and uninstall all passed.
-- The run uploaded `parakh-windows-validation-logs`, `parakh-windows-validation-installer`, and `parakh-linux-amd64` artifacts. They are private to this private repository and retained for seven days. The Windows logs were downloaded and inspected: the commit hash is present in test, vet, build, package, and install-smoke logs; the installer exited 0, ran for six seconds, and uninstalled with exit 0.
+- Hosted Actions run `52288336972` passed on commit `d4b2a073effa529949aa18a07394a13d55a160fd`. Linux test/vet and desktop build passed. Windows test/vet, worker network denial against a live loopback listener, Job Object CPU/memory limits, crash/timeout handling, signature checks, app/worker build, installer build, install, launch, and uninstall all passed.
+- The run uploaded `parakh-windows-validation-logs`, `parakh-windows-validation-installer`, and `parakh-linux-amd64` artifacts to the private repository. Windows validation logs are retained for 14 days; the installer and Linux app/log artifact are retained for seven days. Downloaded logs were inspected and carry the exact commit hash in Windows test/vet/build/package/install-smoke logs and Linux test/vet logs. The installer exited 0, ran for six seconds, and uninstalled with exit 0.
 - Local Linux test and vet reruns also passed with Go 1.26.0 and the pinned YARA-X C API. Their output is in `/tmp/parakh-tests-before-bounded-network-commit.log` and `/tmp/parakh-vet-before-bounded-network-commit.log`.
 - The frontend production build and direct Linux desktop Go build passed in CI.
 - Targeted Linux tests passed for Office, PDF, scanning, watcher, worker, and signature packages. The watcher stress test includes 10,005 baseline files and observes a newly added file.
