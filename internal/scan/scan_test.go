@@ -56,6 +56,34 @@ func TestAnalyzePDFWithNoActionMarkersReturnsCaveatedResult(t *testing.T) {
 	}
 }
 
+func TestAnalyzeJPEGImageStreamDoesNotReturnCouldNotCheck(t *testing.T) {
+	data := append([]byte("%PDF-1.7\n1 0 obj\n<< /Type /XObject /Subtype /Image /Filter /DCTDecode /Width 1 /Height 1 /BitsPerComponent 8 /Length 8 >>\nstream\n"),
+		[]byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9}...)
+	data = append(data, []byte("\nendstream\nendobj\n%%EOF")...)
+	path := filepath.Join(t.TempDir(), "scanned-page.pdf")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result := Analyze(path)
+	if result.Verdict != NoWarningSignsFound || !result.ChecksReady {
+		t.Fatalf("JPEG image stream result = %#v; want a completed, caveated PDF check", result)
+	}
+}
+
+func TestAnalyzePasswordProtectedPDFReturnsDistinctCouldNotCheck(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "locked.pdf")
+	if err := os.WriteFile(path, []byte("%PDF-1.7\ntrailer\n<< /Encrypt 3 0 R >>\n%%EOF"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result := Analyze(path)
+	if result.Verdict != CouldNotCheck || !hasReason(result.Reasons, "pdf-password-protected") {
+		t.Fatalf("password-protected PDF result = %#v", result)
+	}
+	if !strings.Contains(strings.ToLower(result.Message), "password") {
+		t.Fatalf("password-specific message missing: %q", result.Message)
+	}
+}
+
 func TestAnalyzePDFActionReturnsBeCareful(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "action.pdf")
 	if err := os.WriteFile(path, []byte("%PDF-1.7\n<< /OpenAction 5 0 R /JS 6 0 R >>\n%%EOF"), 0o600); err != nil {
@@ -82,6 +110,17 @@ func TestAnalyzeOfficeMacroProjectReturnsBeCareful(t *testing.T) {
 	}
 	if !hasReason(result.Reasons, "office-macro-project") {
 		t.Fatalf("missing macro reason: %#v", result.Reasons)
+	}
+}
+
+func TestAnalyzeLegacyOfficeMacroStorageReturnsBeCareful(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy-macro.doc")
+	if err := os.WriteFile(path, legacyCompoundFixture("VBA"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result := Analyze(path)
+	if result.Verdict != BeCareful || !result.ChecksReady || !hasReason(result.Reasons, "office-legacy-macro-project") {
+		t.Fatalf("legacy Office macro result = %#v", result)
 	}
 }
 
@@ -150,6 +189,39 @@ func TestAnalyzeProgramBesideUnsignedDLLInZIPReturnsDontOpen(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("missing companion-DLL reason: %#v", result.Reasons)
+	}
+}
+
+func TestAnalyzeCertificateBearingProgramBesideUnsignedDLLReturnsDontOpen(t *testing.T) {
+	data := zipEntries(t, map[string][]byte{
+		"vendor.exe": harmlessPEWithCertificate(),
+		"helper.dll": harmlessPE(),
+	})
+	path := filepath.Join(t.TempDir(), "received-signed-program.zip")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result := Analyze(path)
+	if result.Verdict != DontOpen {
+		t.Fatalf("verdict = %q, want %q; result: %#v", result.Verdict, DontOpen, result)
+	}
+	if !result.ChecksReady {
+		t.Fatalf("dangerous companion pair must be decisive even though archive signatures are not verified: %#v", result)
+	}
+	if result.Signature != "" {
+		t.Fatalf("archive root signature unexpectedly populated: %q", result.Signature)
+	}
+	programSeen := false
+	for _, item := range result.ArchiveItems {
+		if item.Name == "received-signed-program.zip!vendor.exe" && item.Signature == signature.PresentButNotVerified {
+			programSeen = true
+		}
+		if item.Verdict == CouldNotCheck {
+			t.Fatalf("certificate-bearing program created an incomplete item result: %#v", item)
+		}
+	}
+	if !programSeen {
+		t.Fatalf("certificate-bearing program was not recorded as present-but-unverified: %#v", result.ArchiveItems)
 	}
 }
 
@@ -299,6 +371,16 @@ func harmlessPE() []byte {
 	return data
 }
 
+func harmlessPEWithCertificate() []byte {
+	data := append([]byte(nil), harmlessPE()...)
+	data = append(data, make([]byte, 8)...)
+	optional := 0x58
+	certificateDirectory := optional + 112 + 4*8
+	binary.LittleEndian.PutUint32(data[certificateDirectory:certificateDirectory+4], uint32(len(data)-8))
+	binary.LittleEndian.PutUint32(data[certificateDirectory+4:certificateDirectory+8], 8)
+	return data
+}
+
 func zipBytes(t *testing.T, name string, data []byte) []byte {
 	t.Helper()
 	return zipEntries(t, map[string][]byte{name: data})
@@ -321,6 +403,54 @@ func zipEntries(t *testing.T, files map[string][]byte) []byte {
 		t.Fatal(err)
 	}
 	return output.Bytes()
+}
+
+func legacyCompoundFixture(childName string) []byte {
+	const sectorSize = 512
+	data := make([]byte, sectorSize*3)
+	copy(data[:8], []byte{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1})
+	binary.LittleEndian.PutUint16(data[24:26], 0x003e)
+	binary.LittleEndian.PutUint16(data[26:28], 3)
+	binary.LittleEndian.PutUint16(data[28:30], 0xfffe)
+	binary.LittleEndian.PutUint16(data[30:32], 9)
+	binary.LittleEndian.PutUint16(data[32:34], 6)
+	binary.LittleEndian.PutUint32(data[44:48], 1)
+	binary.LittleEndian.PutUint32(data[48:52], 1)
+	binary.LittleEndian.PutUint32(data[56:60], 4096)
+	binary.LittleEndian.PutUint32(data[60:64], 0xfffffffe)
+	binary.LittleEndian.PutUint32(data[68:72], 0xfffffffe)
+	for i := 0; i < 109; i++ {
+		binary.LittleEndian.PutUint32(data[76+i*4:80+i*4], 0xffffffff)
+	}
+	binary.LittleEndian.PutUint32(data[76:80], 0)
+	fat := data[sectorSize : sectorSize*2]
+	for i := 0; i < sectorSize/4; i++ {
+		binary.LittleEndian.PutUint32(fat[i*4:i*4+4], 0xffffffff)
+	}
+	binary.LittleEndian.PutUint32(fat[0:4], 0xfffffffd)
+	binary.LittleEndian.PutUint32(fat[4:8], 0xfffffffe)
+	directory := data[sectorSize*2:]
+	writeEntry := func(index int, name string, kind byte, child uint32) {
+		entry := directory[index*128 : (index+1)*128]
+		encoded := make([]uint16, 0, len(name)+1)
+		for _, r := range name {
+			encoded = append(encoded, uint16(r))
+		}
+		encoded = append(encoded, 0)
+		for i, value := range encoded {
+			binary.LittleEndian.PutUint16(entry[i*2:i*2+2], value)
+		}
+		binary.LittleEndian.PutUint16(entry[64:66], uint16(len(encoded)*2))
+		entry[66] = kind
+		entry[67] = 1
+		binary.LittleEndian.PutUint32(entry[68:72], 0xffffffff)
+		binary.LittleEndian.PutUint32(entry[72:76], 0xffffffff)
+		binary.LittleEndian.PutUint32(entry[76:80], child)
+		binary.LittleEndian.PutUint32(entry[116:120], 0xfffffffe)
+	}
+	writeEntry(0, "Root Entry", 5, 1)
+	writeEntry(1, childName, 1, 0xffffffff)
+	return data
 }
 
 func isoFixture() []byte {

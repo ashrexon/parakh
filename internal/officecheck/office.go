@@ -9,6 +9,8 @@ import (
 	"io"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/richardlehane/mscfb"
 )
 
 const (
@@ -99,6 +101,54 @@ func Inspect(reader io.ReaderAt, size int64) ([]Finding, error) {
 		}
 	}
 	return findings(found), nil
+}
+
+// InspectLegacy walks only the bounded CFB directory tree used by .doc, .xls,
+// and .ppt files. It does not read or execute Office stream contents.
+func InspectLegacy(reader io.ReaderAt, size int64) ([]Finding, error) {
+	if reader == nil || size < 512 || size > maxOfficeFileBytes {
+		return nil, fmt.Errorf("%w: invalid legacy Office file size", ErrIncomplete)
+	}
+	compound, err := mscfb.New(reader)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid legacy Office compound file", ErrIncomplete)
+	}
+	if len(compound.File) == 0 || len(compound.File) > maxOfficeEntries {
+		return nil, fmt.Errorf("%w: legacy Office directory entry limit exceeded", ErrIncomplete)
+	}
+
+	for _, entry := range compound.File {
+		if entry == nil {
+			return nil, fmt.Errorf("%w: legacy Office directory contains an empty entry", ErrIncomplete)
+		}
+		if strings.EqualFold(entry.Name, "EncryptedPackage") || strings.EqualFold(entry.Name, "EncryptionInfo") {
+			return nil, fmt.Errorf("%w: password-protected legacy Office content cannot be inspected", ErrIncomplete)
+		}
+		if legacyMacroComponent(entry.Name) {
+			return []Finding{{
+				Code:    "office-legacy-macro-project",
+				Message: "This legacy Office document contains a macro storage area.",
+			}}, nil
+		}
+		for _, parent := range entry.Path {
+			if legacyMacroComponent(parent) {
+				return []Finding{{
+					Code:    "office-legacy-macro-project",
+					Message: "This legacy Office document contains a macro storage area.",
+				}}, nil
+			}
+		}
+	}
+	return nil, nil
+}
+
+func legacyMacroComponent(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "vba", "macros", "_vba_project_cur", "vbaproject.bin":
+		return true
+	default:
+		return false
+	}
 }
 
 func hiddenPart(part *zip.File, name string) bool {

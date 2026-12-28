@@ -7,13 +7,13 @@ import (
 )
 
 func TestFindsEncodedActiveActionNames(t *testing.T) {
-	findings, complete := Inspect([]byte("%PDF-1.7\n<< /Java#53cript 5 0 R /OpenAction 8 0 R /EmbeddedFile 9 0 R >>"))
-	if !complete {
+	inspection := Inspect([]byte("%PDF-1.7\n<< /Java#53cript 5 0 R /OpenAction 8 0 R /EmbeddedFile 9 0 R >>"))
+	if !inspection.Complete {
 		t.Fatal("simple PDF fixture was reported incomplete")
 	}
 	for _, want := range []string{"javascript", "openaction", "embeddedfile"} {
-		if !contains(findings, want) {
-			t.Errorf("missing %q from %v", want, findings)
+		if !contains(inspection.Findings, want) {
+			t.Errorf("missing %q from %v", want, inspection.Findings)
 		}
 	}
 }
@@ -29,9 +29,34 @@ func TestFindsActionsInsideFlateStream(t *testing.T) {
 	}
 	data := append([]byte("%PDF-1.7\n1 0 obj\n<< /Length 42 /Filter /FlateDecode >>\nstream\n"), compressed.Bytes()...)
 	data = append(data, []byte("\nendstream\nendobj\n%%EOF")...)
-	findings, complete := Inspect(data)
-	if !complete || !contains(findings, "js") || !contains(findings, "aa") {
-		t.Fatalf("Inspect() = findings %v, complete %v", findings, complete)
+	inspection := Inspect(data)
+	if !inspection.Complete || !contains(inspection.Findings, "js") || !contains(inspection.Findings, "aa") {
+		t.Fatalf("Inspect() = %#v", inspection)
+	}
+}
+
+func TestJPEGImageStreamsDoNotMakePDFIncomplete(t *testing.T) {
+	for _, filter := range []string{"/DCT", "/DCTDecode", "[/ASCII85Decode /DCTDecode]"} {
+		data := append([]byte("%PDF-1.7\n1 0 obj\n<< /Type /XObject /Subtype /Image /Filter "+filter+" /Width 1 /Height 1 /BitsPerComponent 8 /Length 8 >>\nstream\n"),
+			[]byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9}...)
+		data = append(data, []byte("\nendstream\nendobj\n%%EOF")...)
+		streamStart := bytes.Index(data, []byte("stream"))
+		objectStart := bytes.LastIndex(data[:streamStart], []byte("<<"))
+		if !isImageOnlyFilter(data[objectStart:streamStart]) {
+			dictionary := data[objectStart:streamStart]
+			t.Fatalf("filter %s was not recognized as an image-only dictionary: %q (subtype=%t image=%t dct=%t)", filter, dictionary, hasPDFName(dictionary, "Subtype"), hasPDFName(dictionary, "Image"), hasPDFName(dictionary, "DCT"))
+		}
+		inspection := Inspect(data)
+		if !inspection.Complete || inspection.PasswordProtected {
+			t.Fatalf("filter %s made a harmless JPEG image stream incomplete: %#v", filter, inspection)
+		}
+	}
+}
+
+func TestPasswordProtectedPDFHasDistinctIncompleteStatus(t *testing.T) {
+	inspection := Inspect([]byte("%PDF-1.7\ntrailer\n<< /Encrypt 3 0 R >>\n%%EOF"))
+	if inspection.Complete || !inspection.PasswordProtected {
+		t.Fatalf("encrypted PDF inspection = %#v; want password-protected and incomplete", inspection)
 	}
 }
 
@@ -43,9 +68,8 @@ func TestUnsupportedAndDamagedStreamsAreIncomplete(t *testing.T) {
 	for _, fixture := range [][]byte{
 		[]byte("%PDF-1.7\n<< /Filter /LZWDecode >>\nstream\nx\nendstream"),
 		[]byte("%PDF-1.7\n<< /Filter /FlateDecode >>\nstream\nnot-zlib\nendstream"),
-		[]byte("%PDF-1.7\n<< /Encrypt 3 0 R >>"),
 	} {
-		if _, complete := Inspect(fixture); complete {
+		if inspection := Inspect(fixture); inspection.Complete {
 			t.Fatalf("incomplete fixture unexpectedly complete: %q", fixture)
 		}
 	}
@@ -58,7 +82,7 @@ func FuzzInspect(f *testing.F) {
 		if len(data) > 1<<20 {
 			t.Skip()
 		}
-		_, _ = Inspect(data)
+		_ = Inspect(data)
 	})
 }
 

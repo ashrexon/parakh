@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -158,6 +159,9 @@ func AnalyzeOpened(name string, f *os.File) Result {
 	if result.Detected.Kind == filetype.PDFDocument {
 		return analyzePDF(result, content)
 	}
+	if result.Detected.Kind == filetype.OLEDocument {
+		return analyzeLegacyOffice(result, f, openedInfo.Size())
+	}
 	if result.Detected.Kind == filetype.WindowsProgram && !namecheck.HasDocumentExtension(result.FileName) && !namecheck.LooksLikeDocumentPretendingToBeProgram(result.FileName) {
 		result.Signature = signature.CheckOpenedFile(f)
 	}
@@ -166,6 +170,8 @@ func AnalyzeOpened(name string, f *os.File) Result {
 
 func analyzeArchive(result Result, reader io.ReaderAt, size int64) Result {
 	memberMatches := make(map[string][]string)
+	memberOffice := make(map[string][]officecheck.Finding)
+	memberOfficeChecked := make(map[string]bool)
 	report, archiveErr := archivecheck.InspectWithVisitor(reader, size, result.FileName, archivecheck.DefaultLimits, func(member archivecheck.Member, content []byte) error {
 		matches, err := yxscan.Scan(content)
 		if err != nil {
@@ -173,6 +179,14 @@ func analyzeArchive(result Result, reader io.ReaderAt, size int64) Result {
 		}
 		if len(matches) > 0 {
 			memberMatches[member.Name] = matches
+		}
+		if member.Type.Kind == filetype.OLEDocument && isLegacyOfficeDocument(member.Path) {
+			findings, err := officecheck.InspectLegacy(bytes.NewReader(content), int64(len(content)))
+			if err != nil {
+				return err
+			}
+			memberOfficeChecked[member.Name] = true
+			memberOffice[member.Name] = findings
 		}
 		return nil
 	})
@@ -211,6 +225,14 @@ func analyzeArchive(result Result, reader io.ReaderAt, size int64) Result {
 		if matches := memberMatches[member.Name]; len(matches) > 0 {
 			itemResult.RuleMatches = matches
 			itemResult = ruleMatch(itemResult, matches)
+		}
+		if memberOfficeChecked[member.Name] {
+			itemResult = legacyOfficeResult(Result{
+				FileName:  base,
+				Detected:  member.Type,
+				Signature: member.Signature,
+				Reasons:   []Reason{},
+			}, memberOffice[member.Name])
 		}
 		if member.Type.Kind == filetype.ZIPArchive && len(member.NameFindings) == 0 {
 			continue
@@ -299,14 +321,17 @@ func analyzeArchive(result Result, reader io.ReaderAt, size int64) Result {
 }
 
 func analyzePDF(result Result, content []byte) Result {
-	findings, complete := pdfcheck.Inspect(content)
-	for _, finding := range findings {
+	inspection := pdfcheck.Inspect(content)
+	for _, finding := range inspection.Findings {
 		result.Reasons = append(result.Reasons, Reason{Code: "pdf-active-content", Message: "PDF action marker found: /" + finding + "."})
 	}
-	if !complete {
+	if inspection.PasswordProtected {
+		return couldNotCheck(result, "pdf-password-protected", "This PDF appears to require a password. Ask the sender for an accessible copy or ask IT to check it.")
+	}
+	if !inspection.Complete {
 		return couldNotCheck(result, "pdf-check-incomplete", "The PDF uses encrypted, damaged, or unsupported content that Parakh could not fully inspect.")
 	}
-	if len(findings) > 0 {
+	if len(inspection.Findings) > 0 {
 		result.Verdict = BeCareful
 		result.Message = "Be careful. This PDF contains an action or embedded-content marker that should be reviewed before opening."
 		result.ChecksReady = true
@@ -318,8 +343,52 @@ func analyzePDF(result Result, content []byte) Result {
 	return result
 }
 
+func analyzeLegacyOffice(result Result, reader io.ReaderAt, size int64) Result {
+	if !isLegacyOfficeDocument(result.FileName) {
+		return couldNotCheck(result, "legacy-office-check-incomplete", "Parakh identified an older Office document format it cannot inspect yet.")
+	}
+	findings, err := officecheck.InspectLegacy(reader, size)
+	if err != nil {
+		return couldNotCheck(result, "legacy-office-check-incomplete", "Parakh could not finish checking this older Office document's macro storage.")
+	}
+	return legacyOfficeResult(result, findings)
+}
+
+func legacyOfficeResult(result Result, findings []officecheck.Finding) Result {
+	if len(findings) > 0 {
+		for _, finding := range findings {
+			result.Reasons = append(result.Reasons, Reason{Code: finding.Code, Message: finding.Message})
+		}
+		result.Verdict = BeCareful
+		result.Message = "Be careful. This older Office document contains a macro storage area that should be reviewed before opening."
+		result.ChecksReady = true
+		return result
+	}
+	if len(result.Reasons) > 0 {
+		result.Verdict = BeCareful
+		result.Message = "Be careful. This file name has a detail that should be checked before opening."
+		result.ChecksReady = true
+		return result
+	}
+	result.Verdict = NoWarningSignsFound
+	result.Message = "No macro storage was found by Parakh's legacy Office checks. Other document behavior can still be missed."
+	result.ChecksReady = true
+	return result
+}
+
+func isLegacyOfficeDocument(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".doc", ".xls", ".ppt":
+		return true
+	default:
+		return false
+	}
+}
+
 func inspectOfficeIfApplicable(name string, reader io.ReaderAt, size int64) ([]officecheck.Finding, error) {
 	switch strings.ToLower(filepath.Ext(name)) {
+	case ".doc", ".xls", ".ppt":
+		return officecheck.InspectLegacy(reader, size)
 	case ".docx", ".docm", ".dotx", ".dotm", ".xlsx", ".xlsm", ".xltx", ".xltm", ".pptx", ".pptm", ".potx", ".potm":
 		return officecheck.Inspect(reader, size)
 	default:
@@ -376,6 +445,12 @@ func decide(result Result) Result {
 			result.Verdict = BeCareful
 			result.Message = "Be careful. Parakh could not validate this program's signature."
 			result.Reasons = append(result.Reasons, Reason{Code: "invalid-program-signature", Message: "The program header or signature was invalid."})
+			result.ChecksReady = true
+			return result
+		case signature.PresentButNotVerified:
+			result.Verdict = BeCareful
+			result.Message = "Be careful. A signature is present, but Parakh cannot verify a program while it remains inside an archive."
+			result.Reasons = append(result.Reasons, Reason{Code: "program-signature-unverified", Message: "A certificate table is present, but this archived program was not extracted for signature verification."})
 			result.ChecksReady = true
 			return result
 		case signature.Trusted:

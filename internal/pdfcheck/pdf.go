@@ -10,6 +10,12 @@ import (
 
 const maxDecodedBytes = 128 << 20
 
+type Inspection struct {
+	Findings          []string
+	Complete          bool
+	PasswordProtected bool
+}
+
 var activeNames = map[string]struct{}{
 	"javascript": {}, "js": {}, "openaction": {}, "aa": {}, "launch": {},
 	"embeddedfile": {}, "richmedia": {}, "submitform": {}, "importdata": {},
@@ -18,13 +24,13 @@ var activeNames = map[string]struct{}{
 // Inspect finds PDF action and embedded-content names in the document and in
 // bounded, supported Flate streams. Unknown stream filters or damaged streams
 // make the result incomplete instead of allowing a clean verdict.
-func Inspect(data []byte) ([]string, bool) {
+func Inspect(data []byte) Inspection {
 	if len(data) == 0 || !bytes.Contains(data, []byte("%PDF-")) {
-		return nil, false
+		return Inspection{}
 	}
 	findings := scanNames(data)
 	if containsPDFName(data, "encrypt") {
-		return findings, false
+		return Inspection{Findings: findings, PasswordProtected: true}
 	}
 	decoded := uint64(0)
 	for offset := 0; ; {
@@ -46,14 +52,14 @@ func Inspect(data []byte) ([]string, bool) {
 		}
 		endIndex := bytes.Index(data[streamStart:], []byte("endstream"))
 		if endIndex < 0 {
-			return findings, false
+			return Inspection{Findings: findings}
 		}
 		streamEnd := streamStart + endIndex
 		streamBytes := trimStreamEOL(data[streamStart:streamEnd])
 		objectStart := bytes.LastIndex(data[:start], []byte("<<"))
 		objectEnd := bytes.LastIndex(data[:start], []byte(">>"))
 		if objectStart < 0 || objectEnd <= objectStart {
-			return findings, false
+			return Inspection{Findings: findings}
 		}
 		dictionary := data[objectStart:start]
 		if isImageOnlyFilter(dictionary) {
@@ -62,7 +68,7 @@ func Inspect(data []byte) ([]string, bool) {
 		}
 		if !hasFlateFilter(dictionary) {
 			if hasAnyFilter(dictionary) {
-				return findings, false
+				return Inspection{Findings: findings}
 			}
 			findings = appendUnique(findings, scanNames(streamBytes)...)
 			offset = streamEnd + len("endstream")
@@ -70,19 +76,19 @@ func Inspect(data []byte) ([]string, bool) {
 		}
 		reader, err := zlib.NewReader(bytes.NewReader(streamBytes))
 		if err != nil {
-			return findings, false
+			return Inspection{Findings: findings}
 		}
 		remaining := maxDecodedBytes - decoded
 		inflated, readErr := io.ReadAll(io.LimitReader(reader, int64(remaining)+1))
 		closeErr := reader.Close()
 		if readErr != nil || closeErr != nil || uint64(len(inflated)) > remaining {
-			return findings, false
+			return Inspection{Findings: findings}
 		}
 		decoded += uint64(len(inflated))
 		findings = appendUnique(findings, scanNames(inflated)...)
 		offset = streamEnd + len("endstream")
 	}
-	return findings, true
+	return Inspection{Findings: findings, Complete: true}
 }
 
 func validStreamBoundary(data []byte, start, end int) bool {
@@ -114,7 +120,7 @@ func isImageOnlyFilter(dictionary []byte) bool {
 	if !hasPDFName(dictionary, "Subtype") || !hasPDFName(dictionary, "Image") {
 		return false
 	}
-	return hasPDFName(dictionary, "DCTDecode") || hasPDFName(dictionary, "JPXDecode") || hasPDFName(dictionary, "CCITTFaxDecode") || hasPDFName(dictionary, "JBIG2Decode")
+	return hasPDFName(dictionary, "DCTDecode") || hasPDFName(dictionary, "DCT") || hasPDFName(dictionary, "JPXDecode") || hasPDFName(dictionary, "CCITTFaxDecode") || hasPDFName(dictionary, "JBIG2Decode")
 }
 
 func scanNames(data []byte) []string {
