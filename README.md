@@ -6,9 +6,9 @@ This remains an early prototype, not a security product. Its bundled YARA-X rule
 
 ## Current Build
 
-The CLI, bounded archive and active-content checks, isolated worker, Wails desktop UI, local history, text reports, English/Hindi locales, and local folder watcher are implemented. Manual folder checks inspect up to 100 files and two minutes; traversal stops after 2,048 entries or five seconds. The watcher monitors direct children of Downloads and added folders while Parakh is open, waits for stable metadata, and reports limits instead of implying completion. The Wails task builds the app and matching worker sidecar together.
+The CLI, bounded archive and active-content checks, isolated worker, Wails desktop UI, local history, text reports, English/Hindi locales, and local folder watcher are implemented. Legacy `.doc`, `.xls`, and `.ppt` files receive bounded macro-storage checks; image-only PDF streams are accepted as image data, while password-protected PDFs receive a distinct incomplete-check result. Manual folder checks inspect up to 100 files and two minutes; traversal stops after 2,048 entries or five seconds. The watcher monitors direct children of Downloads and added folders while Parakh is open, waits for stable metadata, and checks up to 16,384 directory entries per pass. The Wails task builds the app and matching worker sidecar together.
 
-Stage 9 adds a per-user Windows installer definition, a packaging script, CI workflows, and product/developer/release guides. Those Windows installer and runtime checks are not yet validated on a Windows machine. The installer is unsigned.
+Stage 9 adds a per-user Windows installer definition, a packaging script, CI workflows, and product/developer/release guides. The Windows workflow is intended to test worker isolation and limits, signatures, the app build, and install/launch/uninstall on a hosted Windows runner; its passing log must be checked for the exact final commit. The installer is unsigned. See [the Windows 11 VM checklist](docs/WINDOWS-VM-TEST.md) for the remaining human desktop pass.
 
 ## Build and Test
 

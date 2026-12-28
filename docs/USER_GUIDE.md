@@ -10,13 +10,13 @@ Parakh is an early local file-triage app. It checks files on this computer and e
 4. Open technical details to review the detected type, SHA-256, signature state, and which checks completed.
 5. Save a text report if you need to share the result with your IT contact.
 
-`No warning signs found` is not a claim that a file is safe. New and unknown threats can be missed. Keep your normal endpoint protection enabled. The current YARA-X rule is only a harmless test signature, not broad malware coverage.
+`No warning signs found` is not a claim that a file is safe. New and unknown threats can be missed. Keep your normal endpoint protection enabled. Known-malware rules are not included yet; the only bundled YARA-X rule is a harmless EICAR test signature, not broad malware coverage. Older `.doc`, `.xls`, and `.ppt` files get a bounded macro-storage check. Password-protected PDFs receive a distinct incomplete-check explanation.
 
 ## Automatic Folder Checks
 
 While Parakh is open, it monitors `~/Downloads` if that directory exists. Use **Add folder** to monitor another folder, including the folder where a messaging app saves files. It checks direct regular-file children only, does not follow links, ignores common `.part` and `.crdownload` partial-download names, and waits for file size and modification time to remain unchanged across three observations. Existing files are not scanned when monitoring starts.
 
-Each polling pass considers at most 2,048 directory entries and schedules at most ten checks. A limit or unreadable folder produces a notice; items outside the limit are not checked. Monitoring stops when Parakh closes. The current default path is `~/Downloads`; redirected Windows Downloads locations may need to be added manually.
+Each polling pass considers at most 16,384 directory entries and schedules at most ten checks. A limit or unreadable folder produces a notice; items outside the limit are not checked. Monitoring stops when Parakh closes. The current default path is `~/Downloads`; redirected Windows Downloads locations may need to be added manually.
 
 ## Local Data
 

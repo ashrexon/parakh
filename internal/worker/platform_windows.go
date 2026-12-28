@@ -192,8 +192,15 @@ func newWorkerAppContainerToken() (syscall.Token, error) {
 }
 
 func containWorker(process *os.Process) (func(), error) {
+	return containWorkerWithLimits(process, uintptr(2<<30), 60*10_000_000)
+}
+
+func containWorkerWithLimits(process *os.Process, memoryLimit uintptr, userTimeLimit int64) (func(), error) {
 	if process == nil {
 		return nil, errors.New("worker process missing")
+	}
+	if memoryLimit == 0 || userTimeLimit <= 0 {
+		return nil, errors.New("worker resource limits must be positive")
 	}
 	createJob, err := systemProcedure("kernel32.dll", "CreateJobObjectW")
 	if err != nil {
@@ -206,10 +213,10 @@ func containWorker(process *os.Process) (func(), error) {
 	closeJob := func() { _ = syscall.CloseHandle(syscall.Handle(job)) }
 	limits := jobExtendedLimitInformation{
 		BasicLimitInformation: jobBasicLimitInformation{
-			PerProcessUserTimeLimit: 60 * 10_000_000,
+			PerProcessUserTimeLimit: userTimeLimit,
 			LimitFlags:              jobLimitProcessTime | jobLimitProcessMemory | jobLimitKillOnClose,
 		},
-		ProcessMemoryLimit: uintptr(2 << 30),
+		ProcessMemoryLimit: memoryLimit,
 	}
 	setLimits, err := systemProcedure("kernel32.dll", "SetInformationJobObject")
 	if err != nil {

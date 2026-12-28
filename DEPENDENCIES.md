@@ -10,6 +10,8 @@
 | YARA-X Go bindings | `github.com/VirusTotal/yara-x/go` v1.24.0 | Compile and scan locally bundled YARA-X rules inside the worker | BSD-3-Clause |
 | YARA-X C API | upstream commit `ff2052503a06d660e71fb5acac4d4c43334c4b86` (v1.24.0) | Native engine used by the Go bindings; statically linked into the worker | BSD-3-Clause; its Cargo dependency licenses are retained in the pinned upstream lockfile and must be included in release SBOM review |
 | Go protobuf | `google.golang.org/protobuf` v1.33.0 | YARA-X binding API data types | BSD-3-Clause |
+| `github.com/richardlehane/mscfb` | v1.0.10 | Bounded directory-level inspection of legacy Compound File Binary Office documents without extracting streams | Apache-2.0 |
+| `github.com/richardlehane/msoleps` | v1.0.3 (transitive) | OLE property-set support required by `mscfb` | Apache-2.0 |
 | `github.com/coder/websocket` | v1.8.14 (indirect) | Wails updater/runtime transport dependency | ISC |
 | `github.com/ebitengine/purego` | v0.11.3 (indirect) | Wails Linux pure-Go desktop build support | Apache-2.0 |
 | `github.com/go-ole/go-ole` | v1.3.0 (indirect) | Wails Windows COM/WebView integration | MIT |
@@ -20,6 +22,8 @@
 | Vite | 8.4.6 | Build-time bundling of the local desktop interface; not used at runtime | MIT |
 
 The only bundled YARA rule at this stage is Parakh's own EICAR test-string rule. It is a harmless test signature, not a malware corpus. Parakh does not download rules or files at runtime. Rule updates are not implemented; any future update mechanism must authenticate a signed manifest before replacing rules.
+
+Legacy `.doc`, `.xls`, and `.ppt` inspection uses `mscfb` only to parse the Compound File Binary directory and identify macro-related storages. Parakh does not execute macros or extract document streams to disk. The reader is bounded by the same 200 MB input cap and a 5,000-entry directory cap.
 
 The Wails UI is a static local bundle. It does not load remote pages, fonts, scripts, or styles. SQLite history is capped at 500 records; if history is unavailable, checks can still run and the UI reports that saving failed.
 

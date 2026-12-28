@@ -14,6 +14,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+      - name: Prepare commit-stamped Linux logs
+        run: |
+          mkdir -p test-results
+          printf 'commit=%s\n' "$GITHUB_SHA" | tee test-results/linux-commit.txt
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -44,8 +48,11 @@ jobs:
         env:
           CGO_ENABLED: 1
         run: |
-          go test -count=1 -tags desktop,purego,static_link ./...
-          go vet -tags desktop,purego,static_link ./...
+          set -o pipefail
+          printf 'commit=%s\n' "$GITHUB_SHA" > test-results/linux-test.log
+          go test -count=1 -tags desktop,purego,static_link ./... 2>&1 | tee -a test-results/linux-test.log
+          printf 'commit=%s\n' "$GITHUB_SHA" > test-results/linux-vet.log
+          go vet -tags desktop,purego,static_link ./... 2>&1 | tee -a test-results/linux-vet.log
       - name: Build desktop app and worker
         working-directory: app/desktop
         env:
@@ -57,6 +64,8 @@ jobs:
           path: |
             app/desktop/bin/parakh
             app/desktop/bin/parakh-worker
+            test-results/linux-*.txt
+            test-results/linux-*.log
           if-no-files-found: error
           retention-days: 7
 
@@ -64,6 +73,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Prepare commit-stamped Windows logs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force test-results | Out-Null
+          "commit=$env:GITHUB_SHA" | Set-Content test-results/windows-commit.txt
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -107,35 +121,79 @@ jobs:
           npm run build --prefix app/desktop/frontend
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test and vet on Windows
+        shell: pwsh
         run: |
-          go test -count=1 -tags desktop,purego,static_link ./...
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go vet -tags desktop,purego,static_link ./...
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "commit=$env:GITHUB_SHA" | Set-Content test-results/windows-test.log
+          go test -count=1 -tags desktop,purego,static_link ./... *>> test-results/windows-test.log
+          $testExit = $LASTEXITCODE
+          Get-Content test-results/windows-test.log
+          if ($testExit -ne 0) { exit $testExit }
+          "commit=$env:GITHUB_SHA" | Set-Content test-results/windows-vet.log
+          go vet -tags desktop,purego,static_link ./... *>> test-results/windows-vet.log
+          $vetExit = $LASTEXITCODE
+          Get-Content test-results/windows-vet.log
+          if ($vetExit -ne 0) { exit $vetExit }
       - name: Build Windows app and worker
         working-directory: app/desktop
-        run: wails3 build -tags desktop,purego,static_link
+        shell: pwsh
+        run: |
+          "commit=$env:GITHUB_SHA" | Set-Content ../../test-results/windows-build.log
+          wails3 build -tags desktop,purego,static_link *>> ../../test-results/windows-build.log
+          $buildExit = $LASTEXITCODE
+          Get-Content ../../test-results/windows-build.log
+          if ($buildExit -ne 0) { exit $buildExit }
       - name: Install NSIS
         run: choco install nsis --yes --no-progress
       - name: Build per-user installer
-        run: ./scripts/package-windows.ps1
+        shell: pwsh
+        run: |
+          "commit=$env:GITHUB_SHA" | Set-Content test-results/windows-package.log
+          ./scripts/package-windows.ps1 *>> test-results/windows-package.log
+          $packageExit = $LASTEXITCODE
+          Get-Content test-results/windows-package.log
+          if ($packageExit -ne 0) { exit $packageExit }
       - name: Install, launch, and uninstall on the hosted Windows runner
         shell: pwsh
         run: |
-          $installer = Resolve-Path app/desktop/bin/Parakh-0.1.0-Setup.exe
-          Start-Process -FilePath $installer -ArgumentList "/S" -Wait
-          $installed = Join-Path $env:LOCALAPPDATA "Programs/Parakh/parakh.exe"
-          $worker = Join-Path $env:LOCALAPPDATA "Programs/Parakh/parakh-worker.exe"
-          if (-not (Test-Path $installed) -or -not (Test-Path $worker)) { throw "Installer did not install both application files." }
-          $process = Start-Process -FilePath $installed -PassThru
-          Start-Sleep -Seconds 6
-          if ($process.HasExited) { throw "Parakh exited during the launch smoke test." }
-          Stop-Process -Id $process.Id -Force
-          Start-Process -FilePath (Join-Path (Split-Path $installed) "Uninstall.exe") -ArgumentList "/S" -Wait
-          if (Test-Path $installed) { throw "Uninstaller left the application executable behind." }
+          "commit=$env:GITHUB_SHA" | Set-Content test-results/windows-install-smoke.log
+          try {
+            $installer = (Resolve-Path app/desktop/bin/Parakh-0.1.0-Setup.exe).Path
+            $setup = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
+            "installer_exit=$($setup.ExitCode)" | Add-Content test-results/windows-install-smoke.log
+            if ($setup.ExitCode -ne 0) { throw "Installer returned $($setup.ExitCode)." }
+            $installed = Join-Path $env:LOCALAPPDATA "Programs/Parakh/parakh.exe"
+            $worker = Join-Path $env:LOCALAPPDATA "Programs/Parakh/parakh-worker.exe"
+            if (-not (Test-Path $installed) -or -not (Test-Path $worker)) { throw "Installer did not install both application files." }
+            "installed_app_and_worker=present" | Add-Content test-results/windows-install-smoke.log
+            $process = Start-Process -FilePath $installed -PassThru
+            Start-Sleep -Seconds 6
+            if ($process.HasExited) { throw "Parakh exited during the launch smoke test." }
+            "app_launch=running_after_6_seconds" | Add-Content test-results/windows-install-smoke.log
+            Stop-Process -Id $process.Id -Force
+            $uninstaller = Start-Process -FilePath (Join-Path (Split-Path $installed) "Uninstall.exe") -ArgumentList "/S" -Wait -PassThru
+            "uninstaller_exit=$($uninstaller.ExitCode)" | Add-Content test-results/windows-install-smoke.log
+            if ($uninstaller.ExitCode -ne 0) { throw "Uninstaller returned $($uninstaller.ExitCode)." }
+            if (Test-Path $installed) { throw "Uninstaller left the application executable behind." }
+            "install_launch_uninstall=passed" | Add-Content test-results/windows-install-smoke.log
+          } catch {
+            "failure=$($_.Exception.Message)" | Add-Content test-results/windows-install-smoke.log
+            Get-Content test-results/windows-install-smoke.log
+            throw
+          }
+          Get-Content test-results/windows-install-smoke.log
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: parakh-windows-x64-installer
+          name: parakh-windows-validation-logs
+          path: |
+            test-results/windows-*.txt
+            test-results/windows-*.log
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: parakh-windows-validation-installer
           path: app/desktop/bin/Parakh-0.1.0-Setup.exe
           if-no-files-found: error
           retention-days: 7

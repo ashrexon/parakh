@@ -15,7 +15,7 @@ import (
 
 const (
 	maxWatchedFolders  = 32
-	maxEntriesPerRoot  = 2048
+	maxEntriesPerRoot  = 16_384
 	maxChecksPerPoll   = 10
 	maxStateBytes      = 1 << 20
 	stableObservations = 3

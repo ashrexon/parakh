@@ -18,9 +18,6 @@ import (
 )
 
 func TestWorkerReadsOnlyThroughInheritedHandle(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("the Linux worker sandbox is the only implemented platform sandbox")
-	}
 	workerPath := buildWorker(t)
 	root := t.TempDir()
 	plainPath := filepath.Join(root, "notes.txt")
@@ -98,9 +95,6 @@ func TestWorkerKernelDeniesNetworkSocketCreation(t *testing.T) {
 }
 
 func TestKilledWorkerReturnsCouldNotCheck(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("the worker process supervisor test uses Linux handle inheritance")
-	}
 	path := filepath.Join(t.TempDir(), "input.txt")
 	if err := os.WriteFile(path, []byte("ordinary test input"), 0o600); err != nil {
 		t.Fatal(err)
@@ -113,21 +107,58 @@ func TestKilledWorkerReturnsCouldNotCheck(t *testing.T) {
 
 	name := "input.txt"
 	result := checkOpenedFile(name, file, 50*time.Millisecond, func(ctx context.Context) *exec.Cmd {
-		command := exec.CommandContext(ctx, os.Args[0], "-test.run=TestWorkerTimeoutHelper")
-		command.Env = append(os.Environ(), "PARAKH_WORKER_TEST_SLEEP=1")
-		return command
+		return exec.CommandContext(ctx, os.Args[0], "-test.run=TestWorkerSupervisorHelper", "--", "sleep")
 	})
-	if result.Verdict != scan.CouldNotCheck {
+	if result.Verdict != scan.CouldNotCheck || !strings.Contains(result.Message, "time limit") {
 		t.Fatalf("killed worker verdict = %q, want %q", result.Verdict, scan.CouldNotCheck)
 	}
 }
 
-func TestWorkerTimeoutHelper(t *testing.T) {
-	if os.Getenv("PARAKH_WORKER_TEST_SLEEP") != "1" {
+func TestWorkerCrashReturnsCouldNotCheck(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "input.txt")
+	if err := os.WriteFile(path, []byte("ordinary test input"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	result := checkOpenedFile("input.txt", file, 5*time.Second, func(ctx context.Context) *exec.Cmd {
+		return exec.CommandContext(ctx, os.Args[0], "-test.run=TestWorkerSupervisorHelper", "--", "crash")
+	})
+	if result.Verdict != scan.CouldNotCheck || !strings.Contains(result.Message, "stopped before") {
+		t.Fatalf("crashed worker result = %#v", result)
+	}
+}
+
+func TestWorkerSupervisorHelper(t *testing.T) {
+	mode := ""
+	for i := 0; i+1 < len(os.Args); i++ {
+		if os.Args[i] == "--" {
+			mode = os.Args[i+1]
+			break
+		}
+	}
+	switch mode {
+	case "sleep":
+		time.Sleep(10 * time.Second)
+		os.Exit(0)
+	case "crash":
+		os.Exit(17)
+	case "spin":
+		for {
+			runtime.Gosched()
+		}
+	case "allocate":
+		payload := make([]byte, 512<<20)
+		for i := 0; i < len(payload); i += 4096 {
+			payload[i] = 1
+		}
+		os.Exit(0)
+	default:
 		return
 	}
-	time.Sleep(10 * time.Second)
-	os.Exit(0)
 }
 
 func buildWorker(t *testing.T) string {

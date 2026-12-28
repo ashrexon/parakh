@@ -22,6 +22,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 - `github.com/coder/websocket` is ISC-licensed; its notice is available in the pinned Go module.
 - `github.com/ebitengine/purego` is Apache-2.0-licensed; the complete license is available in the pinned Go module.
+- `github.com/richardlehane/mscfb` and its `github.com/richardlehane/msoleps` dependency are Apache-2.0-licensed; the complete license text is available in each pinned Go module.
 - `github.com/godbus/dbus/v5`, `golang.org/x/sys`, `golang.org/x/term`, Go protobuf, and YARA-X carry BSD notices. Relevant YARA-X and protobuf BSD-3-Clause terms follow.
 - The full license texts for every transitive Rust and npm package must be verified and included in the release SBOM before distribution.
 - NSIS 3 is build-only. Its core is covered by the zlib/libpng license; the installer configuration uses NSIS's zlib compressor. See the [NSIS license](https://nsis.sourceforge.io/License).

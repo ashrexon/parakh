@@ -130,3 +130,35 @@ func TestReadFolderEntriesDoesNotReturnPastLimit(t *testing.T) {
 		t.Fatalf("bounded read = %d entries, hitLimit=%v; want %d and true", len(entries), hitLimit, maxEntriesPerRoot)
 	}
 }
+
+func TestManagerDetectsNewFileInFolderWithOverTenThousandEntries(t *testing.T) {
+	root := t.TempDir()
+	for i := 0; i < 10_005; i++ {
+		path := filepath.Join(root, fmt.Sprintf("existing-%05d.txt", i))
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatalf("create baseline item %d: %v", i, err)
+		}
+	}
+
+	checked := make(chan string, 1)
+	manager, err := Open(filepath.Join(t.TempDir(), "watch.json"), root, func(path string) { checked <- path }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.seedFolderLocked(root)
+	newPath := filepath.Join(root, "new-received-file.txt")
+	if err := os.WriteFile(newPath, []byte("harmless watcher test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range stableObservations {
+		manager.poll()
+	}
+	select {
+	case got := <-checked:
+		if got != newPath {
+			t.Fatalf("checked path = %q, want new item %q", got, newPath)
+		}
+	default:
+		t.Fatal("new item was not detected in a watched folder with more than 10,000 entries")
+	}
+}
