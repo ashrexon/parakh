@@ -41,7 +41,7 @@ jobs:
             echo "YARA-X pkg-config file was not generated." >&2
             exit 1
           fi
-          pkg_dir=$(dirname "$pkg_file")
+          pkg_dir=$(cd "$(dirname "$pkg_file")" && pwd)
           PKG_CONFIG_PATH="$pkg_dir" pkg-config --exists yara_x_capi
           echo "PKG_CONFIG_PATH=$pkg_dir" >> "$GITHUB_ENV"
       - name: Install Wails CLI

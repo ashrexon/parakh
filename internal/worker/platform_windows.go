@@ -281,14 +281,14 @@ func installSandbox() error {
 func verifyAppContainerToken(token syscall.Token) error {
 	var appContainer uint32
 	if err := syscall.GetTokenInformation(token, procTokenIsAppContainer, (*byte)(unsafe.Pointer(&appContainer)), uint32(unsafe.Sizeof(appContainer)), nil); err != nil {
-		return err
+		return fmt.Errorf("query TokenIsAppContainer: %w", err)
 	}
 	if appContainer != 1 {
 		return errors.New("worker is not running in an AppContainer")
 	}
 	capabilities, err := tokenCapabilityCount(token)
 	if err != nil {
-		return err
+		return fmt.Errorf("query TokenCapabilities: %w", err)
 	}
 	if capabilities != 0 {
 		return errors.New("worker AppContainer unexpectedly has capabilities")

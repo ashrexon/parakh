@@ -21,7 +21,7 @@ Last updated: 2026-12-28
 - The Windows signature test package cross-compiled on Linux. This is a compile check only, not Windows runtime evidence.
 - The changed Office/legacy CFB, PDF, and top-level scan readers each passed a fresh 10-minute fuzz run with no crash. Logs are `test-results/fuzz-office-legacy-10m.txt`, `test-results/fuzz-pdf-10m.txt`, and `test-results/fuzz-scan-10m-current.txt`; each records source commit `8e1350969ef5801069ec969fd617cef5944bd42f`.
 - Prior 10-minute fuzz logs for the unchanged file-type, PE, and archive readers are also in `test-results/`.
-- The first hosted Actions run for `d9ee940` failed on both platforms. Linux could not find `yara_x_capi.pc`; the workflow now discovers the generated `.pc` file. Windows reached tests and exposed a SQLite file-URI issue on drive-letter paths, an invalid-certificate fixture classified as unsigned, and an AppContainer setup failure. The path and signature issues are corrected locally; the AppContainer error now reports which API stage failed. None of these Windows changes has passed a hosted rerun yet.
+- Hosted run `0dc1a50` confirmed the SQLite drive-letter URI and malformed-certificate classification fixes: neither failed on Windows. Linux then showed that the discovered YARA-X pkg-config directory was exported as a relative path, which fails when Go invokes pkg-config from package build directories; an absolute-path correction is local and pending a hosted rerun. Windows worker tests still fail while verifying the new AppContainer token. The next local change adds context for the individual token-information queries; no Windows pass log is available.
 
 ## Not Done
 

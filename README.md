@@ -20,7 +20,7 @@ cargo install cargo-c --locked
 ./scripts/build-yara-x.sh
 YARA_PC="$(find .build/yara-x -type f -name yara_x_capi.pc -print -quit)"
 test -n "$YARA_PC"
-export PKG_CONFIG_PATH="$(dirname "$YARA_PC")"
+export PKG_CONFIG_PATH="$(cd "$(dirname "$YARA_PC")" && pwd)"
 export CGO_ENABLED=1
 go test -count=1 -tags desktop,purego,static_link ./...
 go vet -tags desktop,purego,static_link ./...
