@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/binary"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,7 +47,17 @@ func TestWorkerReadsOnlyThroughInheritedHandle(t *testing.T) {
 	}
 }
 
-func TestWorkerKernelDeniesNetworkSocketCreation(t *testing.T) {
+func TestWorkerKernelDeniesNetworkAccess(t *testing.T) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	port := uint16(listener.Addr().(*net.TCPAddr).Port)
+	if port == 0 {
+		t.Fatal("test listener received an invalid port")
+	}
+
 	workerPath := buildWorker(t)
 	inputPath := filepath.Join(t.TempDir(), "probe-input.txt")
 	if err := os.WriteFile(inputPath, []byte("harmless test input"), 0o600); err != nil {
@@ -82,7 +93,8 @@ func TestWorkerKernelDeniesNetworkSocketCreation(t *testing.T) {
 		_ = command.Wait()
 		t.Fatalf("contain network probe worker: %v", err)
 	}
-	_, writeErr := stdinWriter.Write([]byte{'1'})
+	probe := []byte{'1', byte(port >> 8), byte(port)}
+	_, writeErr := stdinWriter.Write(probe)
 	_ = stdinWriter.Close()
 	waitErr := command.Wait()
 	release()

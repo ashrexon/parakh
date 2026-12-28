@@ -30,7 +30,7 @@ func installSandbox() error {
 	return errSandboxUnavailable
 }
 
-func probeNetwork() error {
+func probeNetwork(uint16) error {
 	return errSandboxUnavailable
 }
 

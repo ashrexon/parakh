@@ -21,7 +21,7 @@ Last updated: 2026-12-28
 - The Windows signature test package cross-compiled on Linux. This is a compile check only, not Windows runtime evidence.
 - The changed Office/legacy CFB, PDF, and top-level scan readers each passed a fresh 10-minute fuzz run with no crash. Logs are `test-results/fuzz-office-legacy-10m.txt`, `test-results/fuzz-pdf-10m.txt`, and `test-results/fuzz-scan-10m-current.txt`; each records source commit `8e1350969ef5801069ec969fd617cef5944bd42f`.
 - Prior 10-minute fuzz logs for the unchanged file-type, PE, and archive readers are also in `test-results/`.
-- Hosted run `0dc1a50` confirmed the SQLite drive-letter URI and malformed-certificate classification fixes: neither failed on Windows. Linux showed that the discovered YARA-X pkg-config directory was exported as a relative path, which fails when Go invokes pkg-config from package build directories; run `853aba9` passed Linux test/vet with the absolute-path correction. Windows worker tests on `ed93857` still failed at `TokenIsAppContainer`; the calls supplied a nil required `ReturnLength` pointer to `GetTokenInformation`. Both call sites now pass a length variable, pending another hosted Windows run. No Windows pass log is available.
+- Hosted run `bc7b12e` passed Linux test/vet. Windows passed token verification and ordinary worker scans, but the network probe reached a closed loopback port and received connection-refused, so the old test did not prove network isolation. The test now uses a live loopback listener and checks that the worker cannot connect to it; this stronger probe needs a hosted Windows rerun. No Windows pass log is available.
 
 ## Not Done
 

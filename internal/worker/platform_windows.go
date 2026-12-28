@@ -314,7 +314,10 @@ func tokenCapabilityCount(token syscall.Token) (uint32, error) {
 	return *(*uint32)(unsafe.Pointer(&buffer[0])), nil
 }
 
-func probeNetwork() error {
+func probeNetwork(targetPort uint16) error {
+	if targetPort == 0 {
+		return errors.New("network probe listener port is missing")
+	}
 	var data syscall.WSAData
 	if err := syscall.WSAStartup(0x0202, &data); err != nil {
 		return err
@@ -328,7 +331,7 @@ func probeNetwork() error {
 		return fmt.Errorf("socket probe failed without a denial result: %w", err)
 	}
 	defer syscall.Closesocket(fd)
-	err = syscall.Connect(fd, &syscall.SockaddrInet4{Port: 9, Addr: [4]byte{127, 0, 0, 1}})
+	err = syscall.Connect(fd, &syscall.SockaddrInet4{Port: int(targetPort), Addr: [4]byte{127, 0, 0, 1}})
 	if isNetworkDenied(err) {
 		return nil
 	}

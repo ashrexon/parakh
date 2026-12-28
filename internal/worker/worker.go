@@ -128,12 +128,13 @@ func Serve(input io.Reader, output io.Writer) error {
 }
 
 // CheckNetworkIsolation is an offline diagnostic used by the worker test.
-// It creates no connection and succeeds only when the kernel denies sockets.
-func CheckNetworkIsolation() error {
+// It targets a controlled loopback listener and succeeds only when the kernel
+// denies access before a TCP connection can be established.
+func CheckNetworkIsolation(targetPort uint16) error {
 	if err := installSandbox(); err != nil {
 		return err
 	}
-	return probeNetwork()
+	return probeNetwork(targetPort)
 }
 
 // SandboxIdentity is a diagnostic value used only by the offline sandbox test.

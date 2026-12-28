@@ -149,7 +149,7 @@ func networkDenyFilter() []syscall.SockFilter {
 	return append(filter, syscall.SockFilter{Code: bpfReturn, K: seccompAllow})
 }
 
-func probeNetwork() error {
+func probeNetwork(_ uint16) error {
 	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
 	if err == nil {
 		_ = syscall.Close(fd)

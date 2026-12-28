@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"fmt"
 	"io"
 	"os"
@@ -12,12 +13,12 @@ func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--test-network-denial" {
 		// The supervisor holds this diagnostic mode until it has applied the
 		// same OS containment used for ordinary scans.
-		var ready [1]byte
+		var ready [3]byte
 		if _, err := io.ReadFull(os.Stdin, ready[:]); err != nil || ready[0] != '1' {
 			fmt.Fprintln(os.Stderr, "worker network probe was not released")
 			os.Exit(2)
 		}
-		if err := worker.CheckNetworkIsolation(); err != nil {
+		if err := worker.CheckNetworkIsolation(binary.BigEndian.Uint16(ready[1:])); err != nil {
 			fmt.Fprintln(os.Stderr, "worker network isolation check failed:", err)
 			os.Exit(1)
 		}
