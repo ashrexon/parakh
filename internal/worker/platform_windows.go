@@ -184,13 +184,7 @@ func newWorkerAppContainerToken() (syscall.Token, error) {
 	if created == 0 {
 		return 0, fmt.Errorf("CreateAppContainerToken: %w", callErr)
 	}
-	var queryToken syscall.Handle
-	if err := syscall.DuplicateHandle(currentProcess, workerToken, currentProcess, &queryToken, syscall.TOKEN_QUERY, false, 0); err != nil {
-		_ = syscall.CloseHandle(workerToken)
-		return 0, fmt.Errorf("duplicate AppContainer token for verification: %w", err)
-	}
-	defer syscall.CloseHandle(queryToken)
-	if err := verifyAppContainerToken(syscall.Token(queryToken)); err != nil {
+	if err := verifyAppContainerToken(syscall.Token(workerToken)); err != nil {
 		_ = syscall.CloseHandle(workerToken)
 		return 0, fmt.Errorf("verify new AppContainer token: %w", err)
 	}
@@ -286,7 +280,8 @@ func installSandbox() error {
 
 func verifyAppContainerToken(token syscall.Token) error {
 	var appContainer uint32
-	if err := syscall.GetTokenInformation(token, procTokenIsAppContainer, (*byte)(unsafe.Pointer(&appContainer)), uint32(unsafe.Sizeof(appContainer)), nil); err != nil {
+	var returnedLength uint32
+	if err := syscall.GetTokenInformation(token, procTokenIsAppContainer, (*byte)(unsafe.Pointer(&appContainer)), uint32(unsafe.Sizeof(appContainer)), &returnedLength); err != nil {
 		return fmt.Errorf("query TokenIsAppContainer: %w", err)
 	}
 	if appContainer != 1 {
@@ -365,7 +360,8 @@ func sandboxIdentity() string {
 	}
 	defer syscall.CloseHandle(syscall.Handle(token))
 	var inContainer uint32
-	if syscall.GetTokenInformation(token, procTokenIsAppContainer, (*byte)(unsafe.Pointer(&inContainer)), uint32(unsafe.Sizeof(inContainer)), nil) != nil || inContainer != 1 {
+	var returnedLength uint32
+	if syscall.GetTokenInformation(token, procTokenIsAppContainer, (*byte)(unsafe.Pointer(&inContainer)), uint32(unsafe.Sizeof(inContainer)), &returnedLength) != nil || inContainer != 1 {
 		return "not-appcontainer"
 	}
 	return "appcontainer-without-capabilities"
