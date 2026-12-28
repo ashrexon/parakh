@@ -21,6 +21,7 @@ Last updated: 2026-12-28
 - The generated office corpus passed: 200 files, 0 “Don't open” false alarms, **0.00% generated-fixture false-alarm rate**. This is not a real-world false-positive estimate.
 - Wails produced local Linux desktop and worker binaries; Playwright produced 10 local English/Hindi screenshots. CI is configured to upload the corresponding screenshots and manifest for the final commit.
 - Hosted run [52354191929](https://github.com/ashrexon/parakh/actions/runs/52354191929) passed Linux. Windows reached test/vet and exposed three issues: a missing Wails toast module checksum, a catalog-signed PowerShell fixture that was not suitable for the embedded-signature check, and incorrect startup command escaping. Fixes are committed locally; a fresh Windows run is still required.
+- Hosted run [52360625485](https://github.com/ashrexon/parakh/actions/runs/52360625485) passed Linux and Windows test/vet, app build, and installer build. Its install smoke test stopped before installation because the PowerShell JSON serializer call had no matching overload; CI now uses `ConvertTo-Json`, and another hosted run is required.
 - Windows compilation, trusted-signature runtime checks, installer behavior, installed-app watch-folder detection, and the final hosted Windows run are pending for this change; no Windows result is claimed yet.
 - The changed Office reader completed a fresh ten-minute `FuzzInspect` run on commit `1cac710`: 4,908,804 executions, no crash. The captured log is `test-results/fuzz-office-legacy-preflight-10m.txt`.
 

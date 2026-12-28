@@ -187,7 +187,7 @@ jobs:
             New-Item -ItemType Directory -Force $watchDir | Out-Null
             $configDir = Join-Path $env:APPDATA "Parakh"
             New-Item -ItemType Directory -Force $configDir | Out-Null
-            [System.Text.Json.JsonSerializer]::Serialize([string[]]@($watchDir)) | Set-Content -Encoding utf8 (Join-Path $configDir "watch-folders.json")
+            ConvertTo-Json -InputObject @($watchDir) -Compress | Set-Content -Encoding utf8 (Join-Path $configDir "watch-folders.json")
             $installer = (Resolve-Path app/desktop/bin/Parakh-0.1.0-Setup.exe).Path
             $setup = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
             "installer_exit=$($setup.ExitCode)" | Add-Content test-results/windows-install-smoke.log
