@@ -175,6 +175,13 @@ func TestWorkerSupervisorHelper(t *testing.T) {
 
 func buildWorker(t *testing.T) string {
 	t.Helper()
+	if installed := os.Getenv("PARAKH_TEST_WORKER_PATH"); installed != "" {
+		info, err := os.Stat(installed)
+		if err != nil || !info.Mode().IsRegular() {
+			t.Fatalf("installed worker path is unavailable: %q", installed)
+		}
+		return installed
+	}
 	path := filepath.Join(t.TempDir(), "parakh-worker")
 	if runtime.GOOS == "windows" {
 		path += ".exe"

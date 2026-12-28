@@ -177,6 +177,14 @@ jobs:
             Start-Sleep -Seconds 6
             if ($process.HasExited) { throw "Parakh exited during the launch smoke test." }
             "app_launch=running_after_6_seconds" | Add-Content test-results/windows-install-smoke.log
+            $env:PARAKH_TEST_WORKER_PATH = $worker
+            "commit=$env:GITHUB_SHA" | Set-Content test-results/windows-installed-worker.log
+            go test -count=1 -tags desktop,purego,static_link -run '^TestWorkerReadsOnlyThroughInheritedHandle$' ./internal/worker *>> test-results/windows-installed-worker.log
+            $workerTestExit = $LASTEXITCODE
+            Remove-Item Env:PARAKH_TEST_WORKER_PATH -ErrorAction SilentlyContinue
+            Get-Content test-results/windows-installed-worker.log
+            if ($workerTestExit -ne 0) { throw "Installed worker supervisor test returned $workerTestExit." }
+            "installed_worker_supervisor=passed" | Add-Content test-results/windows-install-smoke.log
             Stop-Process -Id $process.Id -Force
             $uninstaller = Start-Process -FilePath (Join-Path (Split-Path $installed) "Uninstall.exe") -ArgumentList "/S" -Wait -PassThru
             "uninstaller_exit=$($uninstaller.ExitCode)" | Add-Content test-results/windows-install-smoke.log

@@ -8,7 +8,7 @@ Last updated: 2026-12-28
 - Stages 1-9 are implemented: CLI triage, nested ZIP checks, program/action heuristics, restricted worker, Office/PDF/YARA-X checks, Wails UI, English/Hindi locales, folder watcher, installer definition, CI, and user/developer documentation.
 - Harmless tests cover certificate-bearing programs beside unsigned DLLs, nested `invoice.pdf.exe`, password-protected PDF messaging, JPEG image streams, legacy Office macro storages, archive/Office limits, watcher discovery in a folder with more than 10,000 entries, worker crash/timeout, and Linux worker network denial.
 - The desktop UI and exported reports state plainly that known-malware rules are not included yet; the only bundled YARA-X rule is the harmless EICAR test signature.
-- Windows CI is configured to test worker isolation/network denial/resource limits, signature outcomes, the app build, and installer install/launch/uninstall. It saves commit-stamped logs and the installer as separate workflow artifacts.
+- Windows CI is configured to test worker isolation/network denial/resource limits, signature outcomes, the app build, and installer install/launch/uninstall. It also runs the supervisor's harmless-file checks against the worker executable from the installed directory. It saves commit-stamped logs and the installer as separate workflow artifacts.
 - `docs/WINDOWS-VM-TEST.md` contains the manual Windows 11 click-by-click check.
 - `LEARN.md` explains all nine stages in plain language and has five review questions for each stage.
 
@@ -24,7 +24,7 @@ Last updated: 2026-12-28
 
 ## Not Done
 
-- The manual Windows 11 VM checklist has not been completed by a human.
+- The interactive Windows 11 VM checklist has not been completed by a human. Hosted CI checks installation, launch, and the installed worker path, but cannot replace the hands-on UI review.
 - No trusted Authenticode fixture is included; Windows tests cover harmless unsigned, invalid-certificate, and unavailable-file cases. A trusted-signer runtime case remains for a future Windows VM check.
 - A reviewed and licensed broad known-malware rule corpus, signed rule updates, clean-machine usability review, installer signing, and a release SBOM remain absent. Parakh must not be described as a complete antivirus or production malware detector.
 - Hindi wording and verdict comprehension have not yet been reviewed by a fluent Hindi speaker and non-technical users.
@@ -41,6 +41,6 @@ Last updated: 2026-12-28
 
 ## Human Checks Still Required
 
-- Complete the Windows 11 VM checklist, including interactive UI review and confirmation of the installed app's worker path.
+- Complete the Windows 11 VM checklist's interactive UI review.
 - Have a fluent Hindi reader review the wording and have non-technical users review the verdict comprehension.
 - Before any real office deployment, finish the separately listed detection-corpus, rule-update, signing, SBOM, false-positive, and clean-machine release work. Do not use Parakh as the only protection in the meantime.

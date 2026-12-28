@@ -39,3 +39,5 @@ This is a manual desktop check in addition to the hosted Windows Actions job. Us
 ## Record the result
 
 Record the Windows edition/build, VM provider, workflow commit, whether WebView2 was already installed, each checklist result, and any screenshots or errors. Do not include private client files or secrets. A failed step stays failed; do not infer success from the CI log alone.
+
+The hosted Windows workflow also runs the supervisor's harmless-file checks against the worker executable from the installed directory. This verifies the packaged worker path and sandboxed scan flow, but does not replace the interactive Windows 11 VM review above.
