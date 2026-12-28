@@ -1,33 +1,32 @@
 # Status
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 ## Done
 
 - `GOAL.md` records the supplied Parakh goal; only its push rule is adapted to the private `ashrexon/parakh` repository requirement. It was committed separately as `432824b`.
 - Stages 1-9 remain implemented: CLI triage, nested ZIP checks, program/action heuristics, restricted worker, Office/PDF/YARA-X checks, Wails UI, English/Hindi locales, folder watcher, installer, CI, and user/developer documentation.
-- Windows start-at-sign-in is opt-in both in the installer and Settings. The installer choice is unchecked by default. Windows can start the app hidden in the tray with Open, Pause watching, and Quit actions.
+- Windows start-at-sign-in is opt-in both in the installer and Settings. The installer choice is unchecked by default; a silent install can opt in explicitly with `/PARAKHSTARTUP=1`. Windows can start the app hidden in the tray with Open, Pause watching, and Quit actions.
 - Folder watching can be paused/resumed in Settings or the tray; the UI shows a clear paused banner. Non-clean watcher results request a localized native notification, and notification activation is wired to reopen the exact result. Clean watcher results do not produce a notification.
-- Windows CI is configured to check a trusted signed PowerShell program from the runner, harmless Office/PDF/photo fixtures, password-protected PDF messaging, and an installed-app watcher flow using a generated harmless PE-shaped fixture named `invoice-<id>.pdf`. The fixture is not launched or removed.
+- Windows CI checks a trusted signed program from the runner, harmless legacy and modern Office/PDF/photo fixtures, password-protected PDF messaging, a disguised program named `invoice-<id>.pdf`, and a new file detected by the installed app watcher. The harmless fixture is not launched or removed.
 - The legacy Compound File Binary reader now preflights sector counts and applies strict parser read/byte budgets. A regression test proves an impossible DIFAT count is rejected after only the fixed header read.
 - CI is configured to generate 200 harmless synthetic `.doc`, `.xls`, `.docx`, and `.xlsx` files and report the “Don't open” false-alarm rate. Generated fixtures do not replace testing real office files.
 - CI is configured to capture home, result, history, settings, and paused-settings screens in English and Hindi as a private workflow artifact. The manifest states that these are browser-rendered UI captures, not native Windows screenshots.
-- `LEARN.md` retains five plain-language questions for each of the nine stages. `docs/WINDOWS-VM-TEST.md` now includes opt-in startup, tray, localized notification, quiet-clean-result, and pause/resume checks.
+- `LEARN.md` retains five plain-language questions for each of the nine stages. `docs/WINDOWS-VM-TEST.md` includes opt-in startup, tray, localized notification, quiet-clean-result, and pause/resume checks.
 
 ## Tested
 
-- Local Linux `go test -count=1 -tags desktop,purego,static_link ./...` passed with Go 1.26.0 and the pinned YARA-X C API. Local `go vet -tags desktop,purego,static_link ./...` passed.
-- Local desktop and worker binaries built with Go 1.26.0 and the pinned YARA-X C API.
-- The generated office corpus passed: 200 files, 0 “Don't open” false alarms, **0.00% generated-fixture false-alarm rate**. This is not a real-world false-positive estimate.
-- Wails produced local Linux desktop and worker binaries; Playwright produced 10 local English/Hindi screenshots. CI is configured to upload the corresponding screenshots and manifest for the final commit.
-- Hosted run [52354191929](https://github.com/ashrexon/parakh/actions/runs/52354191929) passed Linux. Windows reached test/vet and exposed three issues: a missing Wails toast module checksum, a catalog-signed PowerShell fixture that was not suitable for the embedded-signature check, and incorrect startup command escaping. Fixes are committed locally; a fresh Windows run is still required.
-- Hosted run [52360625485](https://github.com/ashrexon/parakh/actions/runs/52360625485) passed Linux and Windows test/vet, app build, and installer build. Its install smoke test stopped before installation because the PowerShell JSON serializer call had no matching overload; CI now uses `ConvertTo-Json`, and another hosted run is required.
-- Windows compilation, trusted-signature runtime checks, installer behavior, installed-app watch-folder detection, and the final hosted Windows run are pending for this change; no Windows result is claimed yet.
-- The changed Office reader completed a fresh ten-minute `FuzzInspect` run on commit `1cac710`: 4,908,804 executions, no crash. The captured log is `test-results/fuzz-office-legacy-preflight-10m.txt`.
+- Implementation validation run [52380363614](https://github.com/ashrexon/parakh/actions/runs/52380363614) passed Linux and Windows on code commit `94e12eca60b46b37af82f07ea523ae79a67b27c9`. It ran all tests and vet checks, built both desktop apps, built the Windows installer, and completed install/launch/watch/uninstall smoke tests.
+- The installer log confirms default install leaves start-at-sign-in off; explicit opt-in writes `"C:\Users\runneradmin\AppData\Local\Programs\Parakh\parakh.exe" --background`; opted-in uninstall removes the startup value and app files. NSIS compiled without the earlier quoting/version warnings.
+- Windows worker supervisor and installed-app watcher checks passed. The watcher detected a newly dropped harmless disguised-program fixture in its configured folder.
+- The generated office corpus passed: 200 files, 0 “Don't open” false alarms, **0.00% generated-fixture false-alarm rate**. This is not a real-world false-positive estimate and generated files do not replace real Office-file testing.
+- Private run artifacts are retained: `parakh-windows-validation-logs`, `parakh-windows-validation-installer`, `parakh-linux-amd64`, and `parakh-bilingual-ui-screenshots`. The screenshots cover five UI states in English and Hindi; they are browser-rendered captures, not native Windows UI screenshots.
+- Ten-minute fuzz logs record passing runs for archive, file type, legacy/modern Office, PDF, PE, and scan readers under `test-results/fuzz-*-10m*.txt`; the bounded malformed legacy Office regression also passes.
+- Local Linux `go test -count=1 -tags desktop,purego,static_link ./...`, `go vet -tags desktop,purego,static_link ./...`, and desktop/worker builds passed with Go 1.26.0 and the pinned YARA-X C API.
 
 ## Not Done
 
-- The final hosted GitHub Actions run has not yet passed for this change. Do not call the private office trial ready until the Windows job, installer smoke test, installed-app watcher check, Linux job, and screenshot artifact all pass.
+- Broad deployment is not ready; current coverage supports only a limited, supervised private office trial alongside existing endpoint protection. Do not present Parakh as an antivirus or use a no-warning result as assurance that a file is benign.
 - Native Windows notification appearance/click activation and tray interaction are not independently evidenced in a retained test record. The owner reports the manual VM test as done, but details were not recorded.
 - No reviewed broad known-malware rules, signed rule updates, installer signing, release SBOM, real-world 500-file false-positive study, or recorded non-technical/Hindi comprehension review exists. Parakh is not a complete antivirus and must not be the only office protection.
 
