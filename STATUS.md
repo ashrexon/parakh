@@ -14,22 +14,21 @@ Last updated: 2026-12-28
 
 ## Tested
 
-- The first push to the confirmed-private repository succeeded after the credential's workflow permission was updated. No credential was written to this repository.
-- On Linux, Go 1.26.0 and the existing pinned YARA-X C API install, the complete tagged Go test suite and matching `go vet` both passed after the Windows-path/signature fixes currently in the local working tree. The rerun output is in `/tmp/parakh-local-tests-after-windows-fixes.log` and `/tmp/parakh-local-vet-after-windows-fixes.log`; these local logs are not repository artifacts.
-- The frontend production build and direct Linux desktop Go build passed.
+- Hosted Actions run `52280389650` passed on implementation commit `e69a6cc71e5c520f4d2bbce8e3a1b7ba5fa419e7`. Linux test/vet and desktop build passed. Windows test/vet, worker network denial against a live loopback listener, Job Object CPU/memory limits, crash/timeout handling, signature checks, app/worker build, installer build, install, launch, and uninstall all passed.
+- The run uploaded `parakh-windows-validation-logs`, `parakh-windows-validation-installer`, and `parakh-linux-amd64` artifacts. They are private to this private repository and retained for seven days. The Windows logs were downloaded and inspected: the commit hash is present in test, vet, build, package, and install-smoke logs; the installer exited 0, ran for six seconds, and uninstalled with exit 0.
+- Local Linux test and vet reruns also passed with Go 1.26.0 and the pinned YARA-X C API. Their output is in `/tmp/parakh-tests-before-bounded-network-commit.log` and `/tmp/parakh-vet-before-bounded-network-commit.log`.
+- The frontend production build and direct Linux desktop Go build passed in CI.
 - Targeted Linux tests passed for Office, PDF, scanning, watcher, worker, and signature packages. The watcher stress test includes 10,005 baseline files and observes a newly added file.
-- The Windows signature test package cross-compiled on Linux. This is a compile check only, not Windows runtime evidence.
 - The changed Office/legacy CFB, PDF, and top-level scan readers each passed a fresh 10-minute fuzz run with no crash. Logs are `test-results/fuzz-office-legacy-10m.txt`, `test-results/fuzz-pdf-10m.txt`, and `test-results/fuzz-scan-10m-current.txt`; each records source commit `8e1350969ef5801069ec969fd617cef5944bd42f`.
 - Prior 10-minute fuzz logs for the unchanged file-type, PE, and archive readers are also in `test-results/`.
-- Hosted run `33438b8` passed Linux test/vet. Windows passed token verification and ordinary worker scans, but the blocking loopback probe remained pending until the supervisor timeout, so the live-listener test did not finish. The Windows probe now uses a two-second bounded dial and the test allows 15 seconds for startup; it fails if the worker connects to the active listener. This needs a hosted Windows rerun. No Windows pass log is available.
 
 ## Not Done
 
-- Windows hosted-runner tests, worker network denial, Job Object limits, crash/timeout behavior, signature fixtures, installer build, launch, and uninstall remain unverified until a rerun on the final commit completes successfully and its logs are reviewed.
 - The manual Windows 11 VM checklist has not been completed by a human.
 - No trusted Authenticode fixture is included; Windows tests cover harmless unsigned, invalid-certificate, and unavailable-file cases. A trusted-signer runtime case remains for a future Windows VM check.
-- A reviewed and licensed broad known-malware rule corpus, signed rule updates, clean-machine usability review, Hindi language review, installer signing, and a release SBOM remain absent. Parakh must not be described as a complete antivirus or production malware detector.
-- The final commit still needs fresh Linux tagged test/vet logs and Windows CI logs/artifacts. The generated `test-results/validation-<commit>/` directory is ignored so recording logs does not change the tested commit. The three fresh fuzz runs above are saved against the exact source commit.
+- A reviewed and licensed broad known-malware rule corpus, signed rule updates, clean-machine usability review, installer signing, and a release SBOM remain absent. Parakh must not be described as a complete antivirus or production malware detector.
+- Hindi wording and verdict comprehension have not yet been reviewed by a fluent Hindi speaker and non-technical users.
+- Before any real office deployment, the remaining detection-corpus, rule-update, signing, SBOM, false-positive, clean-machine, and manual Windows VM work above still needs a human owner. Do not use Parakh as the only protection in the meantime.
 
 ## Known Problems
 
@@ -39,11 +38,9 @@ Last updated: 2026-12-28
 - The watcher runs only while Parakh is open, monitors direct children, schedules at most ten checks per poll, and reads at most 16,384 directory entries per root per poll. It reports when a limit is hit.
 - Malformed legacy compound-file fuzz inputs sometimes cause long CPU-heavy intervals before the reader returns; the full 10-minute fuzz pass completed without a crash. The worker's time limit remains fail-closed, but a difficult file can take up to the configured limit to return “Couldn't check.”
 - The Windows installer is unsigned and may need network access to install Microsoft's WebView2 runtime. That setup traffic is separate from checking files.
-- The stored GitHub credential verified that `ashrexon/parakh` is private, but GitHub rejected the push because this credential lacks the `workflow` scope needed to create/update `.github/workflows/ci.yml`. No remote refs changed. Add that permission to the credential used by this machine, then recheck the private flag before retrying. Never send the credential in chat.
 
 ## Human Checks Still Required
 
-- Confirm `ashrexon/parakh` remains private before every push, then review passing Actions logs/artifacts for the exact final commit.
-- Complete the Windows 11 VM checklist, including actual UI interaction and the installed app's worker path.
+- Complete the Windows 11 VM checklist, including interactive UI review and confirmation of the installed app's worker path.
 - Have a fluent Hindi reader review the wording and have non-technical users review the verdict comprehension.
 - Before any real office deployment, finish the separately listed detection-corpus, rule-update, signing, SBOM, false-positive, and clean-machine release work. Do not use Parakh as the only protection in the meantime.
