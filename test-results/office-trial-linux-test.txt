@@ -1,0 +1,20 @@
+source_commit=1cac710
+command=go test -count=1 -tags desktop,purego,static_link ./...
+ok  	github.com/ashrexon/parakh/app/desktop	0.026s
+ok  	github.com/ashrexon/parakh/cmd/parakh	7.340s
+?   	github.com/ashrexon/parakh/cmd/worker	[no test files]
+ok  	github.com/ashrexon/parakh/internal/appcore	0.726s
+ok  	github.com/ashrexon/parakh/internal/archivecheck	0.011s
+ok  	github.com/ashrexon/parakh/internal/filetype	0.012s
+ok  	github.com/ashrexon/parakh/internal/history	0.825s
+ok  	github.com/ashrexon/parakh/internal/namecheck	0.012s
+ok  	github.com/ashrexon/parakh/internal/officecheck	0.184s
+ok  	github.com/ashrexon/parakh/internal/pdfcheck	0.009s
+ok  	github.com/ashrexon/parakh/internal/pecheck	0.031s
+ok  	github.com/ashrexon/parakh/internal/scan	0.203s
+ok  	github.com/ashrexon/parakh/internal/signature	0.009s
+?   	github.com/ashrexon/parakh/internal/startup	[no test files]
+ok  	github.com/ashrexon/parakh/internal/watch	2.303s
+ok  	github.com/ashrexon/parakh/internal/worker	15.895s
+ok  	github.com/ashrexon/parakh/internal/yxscan	0.054s
+ok  	github.com/ashrexon/parakh/locales	0.011s

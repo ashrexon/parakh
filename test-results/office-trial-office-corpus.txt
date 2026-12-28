@@ -1,0 +1,7 @@
+source_commit=1cac710
+command=go test -count=1 -v -run '^TestGeneratedHarmlessOfficeCorpusHasNoDontOpenFalseAlarms$' -tags desktop,purego,static_link ./internal/scan
+=== RUN   TestGeneratedHarmlessOfficeCorpusHasNoDontOpenFalseAlarms
+generated_harmless_office_corpus=200 dont_open_false_alarms=0 false_alarm_rate=0.00% coverage=generated_fixtures_only real_office_files_not_substituted=true
+--- PASS: TestGeneratedHarmlessOfficeCorpusHasNoDontOpenFalseAlarms (0.17s)
+PASS
+ok  	github.com/ashrexon/parakh/internal/scan	0.184s

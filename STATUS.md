@@ -21,7 +21,7 @@ Last updated: 2026-12-28
 - The generated office corpus passed: 200 files, 0 “Don't open” false alarms, **0.00% generated-fixture false-alarm rate**. This is not a real-world false-positive estimate.
 - Wails produced local Linux desktop and worker binaries; Playwright produced 10 local English/Hindi screenshots. CI is configured to upload the corresponding screenshots and manifest for the final commit.
 - Windows compilation, trusted-signature runtime checks, installer behavior, installed-app watch-folder detection, and the final hosted Windows run are pending for this change; no Windows result is claimed yet.
-- The new legacy Office reader fuzz run for ten minutes is pending. The earlier fuzz logs in `test-results/` cover the previous reader version, not this preflight change.
+- The changed Office reader completed a fresh ten-minute `FuzzInspect` run on commit `1cac710`: 4,908,804 executions, no crash. The captured log is `test-results/fuzz-office-legacy-preflight-10m.txt`.
 
 ## Not Done
 
@@ -32,6 +32,7 @@ Last updated: 2026-12-28
 ## Known Problems
 
 - The YARA-X corpus is intentionally EICAR-only. A result with no warning signs does not establish that a file is free of malware.
+- The Office fuzz run had intermittent periods with no reported executions (up to 27 seconds) before continuing and passing. Fuzzing did not crash, but it is not a worst-case CPU benchmark; bounded-parser and worker time-limit checks remain important.
 - Legacy Office checks inspect bounded Compound File Binary directory metadata and known macro-storage names; they do not execute or analyze macro code. Malformed, encrypted, unsupported, or over-budget content returns “Couldn't check.”
 - PDF parsing is bounded and not a full PDF implementation. Password-protected files have a distinct calm “Couldn't check” explanation; damaged or unsupported streams also remain incomplete. JPEG image streams do not by themselves make a PDF check incomplete.
 - The watcher monitors direct children, schedules at most ten checks per poll, and reads at most 16,384 directory entries per watched root per poll. Larger folders can have delayed or explicitly unvisited items.
