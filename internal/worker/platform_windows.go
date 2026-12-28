@@ -137,7 +137,7 @@ func newWorkerAppContainerToken() (syscall.Token, error) {
 	description, _ := syscall.UTF16PtrFromString("Restricted local file inspection worker")
 	profileProc, err := systemProcedure("userenv.dll", "CreateAppContainerProfile")
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("find CreateAppContainerProfile: %w", err)
 	}
 	var appContainerSID uintptr
 	hr, _, _ := profileProc.Call(
@@ -151,7 +151,7 @@ func newWorkerAppContainerToken() (syscall.Token, error) {
 	if uint32(hr) == errorAlreadyExistsHR {
 		deriveProc, findErr := systemProcedure("userenv.dll", "DeriveAppContainerSidFromAppContainerName")
 		if findErr != nil {
-			return 0, findErr
+			return 0, fmt.Errorf("find DeriveAppContainerSidFromAppContainerName: %w", findErr)
 		}
 		hr, _, _ = deriveProc.Call(uintptr(unsafe.Pointer(profileName)), uintptr(unsafe.Pointer(&appContainerSID)))
 	}
@@ -162,18 +162,18 @@ func newWorkerAppContainerToken() (syscall.Token, error) {
 
 	currentProcess, err := syscall.GetCurrentProcess()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("get current process for AppContainer token: %w", err)
 	}
 	var baseToken syscall.Token
 	if err := syscall.OpenProcessToken(currentProcess, syscall.TOKEN_QUERY|syscall.TOKEN_DUPLICATE, &baseToken); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("open source token for AppContainer: %w", err)
 	}
 	defer syscall.CloseHandle(syscall.Handle(baseToken))
 
 	caps := securityCapabilities{AppContainerSID: appContainerSID}
 	createTokenProc, err := systemProcedure("kernelbase.dll", "CreateAppContainerToken")
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("find CreateAppContainerToken: %w", err)
 	}
 	var workerToken syscall.Handle
 	created, _, callErr := createTokenProc.Call(
@@ -182,11 +182,11 @@ func newWorkerAppContainerToken() (syscall.Token, error) {
 		uintptr(unsafe.Pointer(&workerToken)),
 	)
 	if created == 0 {
-		return 0, callErr
+		return 0, fmt.Errorf("CreateAppContainerToken: %w", callErr)
 	}
 	if err := verifyAppContainerToken(syscall.Token(workerToken)); err != nil {
 		_ = syscall.CloseHandle(workerToken)
-		return 0, err
+		return 0, fmt.Errorf("verify new AppContainer token: %w", err)
 	}
 	return syscall.Token(workerToken), nil
 }

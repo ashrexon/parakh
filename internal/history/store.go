@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/ashrexon/parakh/internal/scan"
@@ -40,7 +41,11 @@ func Open(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil {
 		return nil, fmt.Errorf("create history directory: %w", err)
 	}
-	dsn := (&url.URL{Scheme: "file", Path: filepath.ToSlash(absolute)}).String() + "?mode=rwc&_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=on"
+	databasePath := filepath.ToSlash(absolute)
+	if runtime.GOOS == "windows" && filepath.VolumeName(absolute) != "" {
+		databasePath = "/" + databasePath
+	}
+	dsn := (&url.URL{Scheme: "file", Path: databasePath}).String() + "?mode=rwc&_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=on"
 	db, err := sql.Open("sqlite3", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open history database: %w", err)

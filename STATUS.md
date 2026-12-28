@@ -14,22 +14,22 @@ Last updated: 2026-12-28
 
 ## Tested
 
-- On Linux with Go 1.27.5 and the pinned YARA-X C API, the complete tagged Go test suite passed after the current source changes: `go test -count=1 -tags desktop,purego,static_link ./...`.
-- The matching tagged `go vet` command passed with no diagnostics.
+- The first push to the confirmed-private repository succeeded after the credential's workflow permission was updated. No credential was written to this repository.
+- On Linux, Go 1.26.0 and the existing pinned YARA-X C API install, the complete tagged Go test suite and matching `go vet` both passed after the Windows-path/signature fixes currently in the local working tree. The rerun output is in `/tmp/parakh-local-tests-after-windows-fixes.log` and `/tmp/parakh-local-vet-after-windows-fixes.log`; these local logs are not repository artifacts.
 - The frontend production build and direct Linux desktop Go build passed.
 - Targeted Linux tests passed for Office, PDF, scanning, watcher, worker, and signature packages. The watcher stress test includes 10,005 baseline files and observes a newly added file.
 - The Windows signature test package cross-compiled on Linux. This is a compile check only, not Windows runtime evidence.
 - The changed Office/legacy CFB, PDF, and top-level scan readers each passed a fresh 10-minute fuzz run with no crash. Logs are `test-results/fuzz-office-legacy-10m.txt`, `test-results/fuzz-pdf-10m.txt`, and `test-results/fuzz-scan-10m-current.txt`; each records source commit `8e1350969ef5801069ec969fd617cef5944bd42f`.
 - Prior 10-minute fuzz logs for the unchanged file-type, PE, and archive readers are also in `test-results/`.
-- The first hosted Actions run failed in the Linux test step because CI pointed `pkg-config` at the wrong YARA-X directory. That path is now discovered from the generated `.pc` file. The Windows job was still building YARA-X when this status was updated; no Windows pass log is available yet.
+- The first hosted Actions run for `d9ee940` failed on both platforms. Linux could not find `yara_x_capi.pc`; the workflow now discovers the generated `.pc` file. Windows reached tests and exposed a SQLite file-URI issue on drive-letter paths, an invalid-certificate fixture classified as unsigned, and an AppContainer setup failure. The path and signature issues are corrected locally; the AppContainer error now reports which API stage failed. None of these Windows changes has passed a hosted rerun yet.
 
 ## Not Done
 
-- Windows hosted-runner tests, worker network denial, Job Object limits, crash/timeout behavior, signature fixtures, installer build, launch, and uninstall remain unverified until the Windows job completes successfully and its logs are reviewed.
+- Windows hosted-runner tests, worker network denial, Job Object limits, crash/timeout behavior, signature fixtures, installer build, launch, and uninstall remain unverified until a rerun on the final commit completes successfully and its logs are reviewed.
 - The manual Windows 11 VM checklist has not been completed by a human.
 - No trusted Authenticode fixture is included; Windows tests cover harmless unsigned, invalid-certificate, and unavailable-file cases. A trusted-signer runtime case remains for a future Windows VM check.
 - A reviewed and licensed broad known-malware rule corpus, signed rule updates, clean-machine usability review, Hindi language review, installer signing, and a release SBOM remain absent. Parakh must not be described as a complete antivirus or production malware detector.
-- The final local commit's Linux tagged test/vet logs are saved under `test-results/validation-<commit>/` with the exact commit hash. That generated directory is ignored so recording the logs does not change the tested commit. The three fresh fuzz runs above are saved against the exact source commit.
+- The final commit still needs fresh Linux tagged test/vet logs and Windows CI logs/artifacts. The generated `test-results/validation-<commit>/` directory is ignored so recording logs does not change the tested commit. The three fresh fuzz runs above are saved against the exact source commit.
 
 ## Known Problems
 
@@ -43,7 +43,7 @@ Last updated: 2026-12-28
 
 ## Human Checks Still Required
 
-- Restore private-repository GitHub access, confirm `ashrexon/parakh` is still private before each push, push the local commits, run Actions, and review the logs/artifacts for the exact final commit.
+- Confirm `ashrexon/parakh` remains private before every push, then review passing Actions logs/artifacts for the exact final commit.
 - Complete the Windows 11 VM checklist, including actual UI interaction and the installed app's worker path.
 - Have a fluent Hindi reader review the wording and have non-technical users review the verdict comprehension.
 - Before any real office deployment, finish the separately listed detection-corpus, rule-update, signing, SBOM, false-positive, and clean-machine release work. Do not use Parakh as the only protection in the meantime.

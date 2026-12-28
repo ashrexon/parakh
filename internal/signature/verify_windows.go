@@ -18,7 +18,6 @@ const (
 	wtdStateActionClose             = 2
 	wtdCacheOnlyURLRetrieval        = 0x1000
 	wtdRevocationCheckNone          = 0
-	trustENoSignature        uint32 = 0x800B0100
 )
 
 type winTrustGUID struct {
@@ -77,8 +76,6 @@ func verifyOpenedFile(file *os.File) State {
 	state := Invalid
 	if uint32(result) == 0 {
 		state = Trusted
-	} else if uint32(result) == trustENoSignature {
-		state = Unsigned
 	}
 	data.StateAction = wtdStateActionClose
 	_, _, _ = proc.Call(0, uintptr(unsafe.Pointer(&action)), uintptr(unsafe.Pointer(&data)))
