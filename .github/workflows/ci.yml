@@ -231,8 +231,7 @@ jobs:
             if ($runValue) { throw "Default-off uninstall left the startup registry value behind." }
             "default_off_install_launch_uninstall=passed" | Add-Content test-results/windows-install-smoke.log
 
-            $componentArgs = '/S /COMPONENTS "Parakh,Start Parakh quietly when I sign in to Windows"'
-            $setupWithStartup = Start-Process -FilePath $installer -ArgumentList $componentArgs -Wait -PassThru
+            $setupWithStartup = Start-Process -FilePath $installer -ArgumentList "/S /PARAKHSTARTUP=1" -Wait -PassThru
             if ($setupWithStartup.ExitCode -ne 0) { throw "Opt-in installer returned $($setupWithStartup.ExitCode)." }
             if (-not (Test-Path $installed)) { throw "Opt-in installer did not install Parakh." }
             $runValue = (Get-ItemProperty -Path $runKey -Name Parakh -ErrorAction SilentlyContinue).Parakh

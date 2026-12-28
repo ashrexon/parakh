@@ -2,6 +2,8 @@
 
 Parakh is an early local file-triage app. It checks files on this computer and explains warning signs before you open them. It does not run, preview, upload, or delete the selected file.
 
+During Windows setup, **Start Parakh quietly when I sign in to Windows** is an optional unchecked choice. Enable it only if you want Parakh to start in the system tray after sign-in. You can also turn this setting on or off later from **Settings**.
+
 ## Check a File
 
 1. Open Parakh and choose English or Hindi in the top bar.

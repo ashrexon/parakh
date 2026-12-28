@@ -1,6 +1,8 @@
 Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "FileFunc.nsh"
+!include "Sections.nsh"
 !include "x64.nsh"
 
 !define APP_NAME "Parakh"
@@ -35,13 +37,6 @@ VIAddVersionKey "LegalCopyright" "Copyright 2026 Ashrexon"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
-Function .onInit
-  ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "Parakh currently requires 64-bit Windows."
-    Abort
-  ${EndIf}
-FunctionEnd
-
 Section "WebView2 Runtime" SEC_WEBVIEW2
   SectionIn RO
   SetOutPath "$PLUGINSDIR\ParakhWebView2"
@@ -72,6 +67,21 @@ SectionEnd
 Section /o "Start Parakh quietly when I sign in to Windows" SEC_STARTUP
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Parakh" "$\"$INSTDIR\parakh.exe$\" --background"
 SectionEnd
+
+Function .onInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_ICONSTOP "Parakh currently requires 64-bit Windows."
+    Abort
+  ${EndIf}
+
+  ${GetParameters} $R0
+  ${GetOptions} $R0 "/PARAKHSTARTUP=" $R1
+  IfErrors startup_option_done
+  StrCmp $R1 "1" 0 startup_option_done
+  SectionSetFlags ${SEC_STARTUP} ${SF_SELECTED}
+startup_option_done:
+  ClearErrors
+FunctionEnd
 
 Section "Uninstall"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Parakh"
