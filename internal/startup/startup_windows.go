@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strconv"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -52,7 +52,7 @@ func SetEnabled(enabled bool) error {
 	if err != nil {
 		return fmt.Errorf("find Parakh executable: %w", err)
 	}
-	command := strconv.Quote(executable) + " --background"
+	command := windows.EscapeArg(executable) + " --background"
 	if err := key.SetStringValue(runValue, command); err != nil {
 		return fmt.Errorf("enable Parakh at Windows sign-in: %w", err)
 	}

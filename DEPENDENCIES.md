@@ -16,6 +16,7 @@
 | `github.com/ebitengine/purego` | v0.11.3 (indirect) | Wails Linux pure-Go desktop build support | Apache-2.0 |
 | `github.com/go-ole/go-ole` | v1.3.0 (indirect) | Wails Windows COM/WebView integration | MIT |
 | `github.com/godbus/dbus/v5` | v5.2.2 (indirect) | Wails Linux desktop integration | BSD-3-Clause |
+| `git.sr.ht/~jackmordaunt/go-toast/v2` | v2.0.3 (indirect) | Wails Windows native notification delivery and activation | MIT OR Unlicense |
 | `golang.org/x/sys` | v0.48.0 (indirect) | Platform system calls used by Wails and the worker | BSD-3-Clause |
 | `golang.org/x/term` | v0.46.0 (indirect) | Wails CLI terminal support | BSD-3-Clause |
 | Wails JavaScript runtime | `@wailsio/runtime` 3.2.0 | Local UI-to-Go bindings and Wails desktop events | MIT |

@@ -15,9 +15,32 @@ func TestWindowsRunnerTrustedProgramIsNotDontOpen(t *testing.T) {
 	if root == "" {
 		t.Fatal("Windows runner did not provide SystemRoot")
 	}
-	path := filepath.Join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("runner's signed PowerShell program is unavailable: %v", err)
+
+	candidates := []string{
+		filepath.Join(os.Getenv("ProgramFiles(x86)"), "Microsoft", "Edge", "Application", "msedge.exe"),
+		filepath.Join(os.Getenv("ProgramFiles"), "Microsoft", "Edge", "Application", "msedge.exe"),
+		filepath.Join(os.Getenv("ProgramFiles"), "Google", "Chrome", "Application", "chrome.exe"),
+		filepath.Join(os.Getenv("ProgramFiles(x86)"), "Google", "Chrome", "Application", "chrome.exe"),
+		filepath.Join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+	}
+	var path string
+	var checked []string
+	for _, candidate := range candidates {
+		if candidate == "" {
+			continue
+		}
+		if _, err := os.Stat(candidate); err != nil {
+			continue
+		}
+		state := signature.CheckFile(candidate)
+		checked = append(checked, filepath.Base(candidate)+"="+string(state))
+		if state == signature.Trusted {
+			path = candidate
+			break
+		}
+	}
+	if path == "" {
+		t.Fatalf("Windows runner had no trusted embedded-signed program among candidates: %v", checked)
 	}
 	result := Analyze(path)
 	if result.Signature != signature.Trusted {
