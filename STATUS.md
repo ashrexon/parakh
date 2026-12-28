@@ -21,11 +21,11 @@ Last updated: 2026-12-28
 - The Windows signature test package cross-compiled on Linux. This is a compile check only, not Windows runtime evidence.
 - The changed Office/legacy CFB, PDF, and top-level scan readers each passed a fresh 10-minute fuzz run with no crash. Logs are `test-results/fuzz-office-legacy-10m.txt`, `test-results/fuzz-pdf-10m.txt`, and `test-results/fuzz-scan-10m-current.txt`; each records source commit `8e1350969ef5801069ec969fd617cef5944bd42f`.
 - Prior 10-minute fuzz logs for the unchanged file-type, PE, and archive readers are also in `test-results/`.
-- The Windows Actions job has not run. There is no Windows pass log yet.
+- The first hosted Actions run failed in the Linux test step because CI pointed `pkg-config` at the wrong YARA-X directory. That path is now discovered from the generated `.pc` file. The Windows job was still building YARA-X when this status was updated; no Windows pass log is available yet.
 
 ## Not Done
 
-- Windows hosted-runner tests, worker network denial, Job Object limits, crash/timeout behavior, signature fixtures, installer build, launch, and uninstall remain unverified until the workflow runs and its logs are reviewed.
+- Windows hosted-runner tests, worker network denial, Job Object limits, crash/timeout behavior, signature fixtures, installer build, launch, and uninstall remain unverified until the Windows job completes successfully and its logs are reviewed.
 - The manual Windows 11 VM checklist has not been completed by a human.
 - No trusted Authenticode fixture is included; Windows tests cover harmless unsigned, invalid-certificate, and unavailable-file cases. A trusted-signer runtime case remains for a future Windows VM check.
 - A reviewed and licensed broad known-malware rule corpus, signed rule updates, clean-machine usability review, Hindi language review, installer signing, and a release SBOM remain absent. Parakh must not be described as a complete antivirus or production malware detector.

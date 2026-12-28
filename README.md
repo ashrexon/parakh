@@ -18,7 +18,9 @@ See [the developer guide](docs/DEVELOPER_GUIDE.md) for platform prerequisites. O
 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 cargo install cargo-c --locked
 ./scripts/build-yara-x.sh
-export PKG_CONFIG_PATH="$PWD/.build/yara-x/lib/pkgconfig"
+YARA_PC="$(find .build/yara-x -type f -name yara_x_capi.pc -print -quit)"
+test -n "$YARA_PC"
+export PKG_CONFIG_PATH="$(dirname "$YARA_PC")"
 export CGO_ENABLED=1
 go test -count=1 -tags desktop,purego,static_link ./...
 go vet -tags desktop,purego,static_link ./...

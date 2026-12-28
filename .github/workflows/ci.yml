@@ -35,7 +35,15 @@ jobs:
       - name: Build pinned YARA-X C API
         run: ./scripts/build-yara-x.sh
       - name: Configure static YARA-X
-        run: echo "PKG_CONFIG_PATH=$GITHUB_WORKSPACE/.build/yara-x/lib/pkgconfig" >> "$GITHUB_ENV"
+        run: |
+          pkg_file=$(find .build/yara-x -type f -name yara_x_capi.pc -print -quit)
+          if [ -z "$pkg_file" ]; then
+            echo "YARA-X pkg-config file was not generated." >&2
+            exit 1
+          fi
+          pkg_dir=$(dirname "$pkg_file")
+          PKG_CONFIG_PATH="$pkg_dir" pkg-config --exists yara_x_capi
+          echo "PKG_CONFIG_PATH=$pkg_dir" >> "$GITHUB_ENV"
       - name: Install Wails CLI
         run: |
           go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
