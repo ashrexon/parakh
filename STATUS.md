@@ -19,7 +19,8 @@ Last updated: 2026-12-28
 - The frontend production build and direct Linux desktop Go build passed.
 - Targeted Linux tests passed for Office, PDF, scanning, watcher, worker, and signature packages. The watcher stress test includes 10,005 baseline files and observes a newly added file.
 - The Windows signature test package cross-compiled on Linux. This is a compile check only, not Windows runtime evidence.
-- Prior 10-minute fuzz logs for the existing file-type, PE, archive, Office, PDF, and top-level scan readers are in `test-results/`. The Office, PDF, and top-level scan fuzz targets have changed and need fresh 10-minute runs before those results can be called current.
+- The changed Office/legacy CFB, PDF, and top-level scan readers each passed a fresh 10-minute fuzz run with no crash. Logs are `test-results/fuzz-office-legacy-10m.txt`, `test-results/fuzz-pdf-10m.txt`, and `test-results/fuzz-scan-10m-current.txt`; each records source commit `8e1350969ef5801069ec969fd617cef5944bd42f`.
+- Prior 10-minute fuzz logs for the unchanged file-type, PE, and archive readers are also in `test-results/`.
 - The Windows Actions job has not run. There is no Windows pass log yet.
 
 ## Not Done
@@ -28,7 +29,7 @@ Last updated: 2026-12-28
 - The manual Windows 11 VM checklist has not been completed by a human.
 - No trusted Authenticode fixture is included; Windows tests cover harmless unsigned, invalid-certificate, and unavailable-file cases. A trusted-signer runtime case remains for a future Windows VM check.
 - A reviewed and licensed broad known-malware rule corpus, signed rule updates, clean-machine usability review, Hindi language review, installer signing, and a release SBOM remain absent. Parakh must not be described as a complete antivirus or production malware detector.
-- Final-commit Linux test/vet/fuzz logs with the final commit hash still need to be generated after the local implementation commit.
+- The current implementation's Linux test/vet pass predates this documentation/evidence commit. Rerun both on the final local HEAD and save output in `test-results/validation-<commit>/`; the directory is ignored so the logs can include the exact commit hash without changing that commit. The three fresh fuzz runs above are saved against the exact source commit.
 
 ## Known Problems
 
@@ -36,6 +37,7 @@ Last updated: 2026-12-28
 - Legacy Office checks identify known macro-storage names in a bounded Compound File Binary directory; they do not execute or analyze macro code. Unsupported, malformed, encrypted, or over-limit content returns “Couldn't check.”
 - PDF parsing is deliberately bounded and is not a full PDF implementation. Unsupported or damaged content and password protection return “Couldn't check”; image-only JPEG streams do not by themselves make the check incomplete.
 - The watcher runs only while Parakh is open, monitors direct children, schedules at most ten checks per poll, and reads at most 16,384 directory entries per root per poll. It reports when a limit is hit.
+- Malformed legacy compound-file fuzz inputs sometimes cause long CPU-heavy intervals before the reader returns; the full 10-minute fuzz pass completed without a crash. The worker's time limit remains fail-closed, but a difficult file can take up to the configured limit to return “Couldn't check.”
 - The Windows installer is unsigned and may need network access to install Microsoft's WebView2 runtime. That setup traffic is separate from checking files.
 - Private-repository access cannot currently be verified through the connected GitHub app or the machine's existing Git credential; both metadata requests return 404. No push was made. Before pushing, restore authenticated access that can read the private repo and update workflow files, then verify the repository's `private` flag is true immediately before the push. Never send the credential in chat.
 

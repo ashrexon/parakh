@@ -10,3 +10,4 @@ app/desktop/frontend/dist/
 *.test
 *.out
 *.docx
+test-results/validation-*/
