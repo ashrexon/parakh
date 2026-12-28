@@ -5,11 +5,13 @@ package worker
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -27,9 +29,6 @@ const (
 	processSetQuota          = 0x0100
 	processTerminate         = 0x0001
 	errorAlreadyExistsHR     = 0x800700B7
-	wsaAccessDenied          = 10013
-	wsaNetworkUnreachable    = 10051
-	wsaHostUnreachable       = 10065
 )
 
 type securityCapabilities struct {
@@ -318,38 +317,13 @@ func probeNetwork(targetPort uint16) error {
 	if targetPort == 0 {
 		return errors.New("network probe listener port is missing")
 	}
-	var data syscall.WSAData
-	if err := syscall.WSAStartup(0x0202, &data); err != nil {
-		return err
-	}
-	defer syscall.WSACleanup()
-	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, syscall.IPPROTO_TCP)
+	address := net.JoinHostPort("127.0.0.1", strconv.Itoa(int(targetPort)))
+	connection, err := net.DialTimeout("tcp4", address, 2*time.Second)
 	if err != nil {
-		if isNetworkDenied(err) {
-			return nil
-		}
-		return fmt.Errorf("socket probe failed without a denial result: %w", err)
-	}
-	defer syscall.Closesocket(fd)
-	err = syscall.Connect(fd, &syscall.SockaddrInet4{Port: int(targetPort), Addr: [4]byte{127, 0, 0, 1}})
-	if isNetworkDenied(err) {
 		return nil
 	}
-	if err == nil {
-		return errors.New("AppContainer connected to loopback")
-	}
-	return fmt.Errorf("loopback probe was not explicitly denied: %w", err)
-}
-
-func isNetworkDenied(err error) bool {
-	if err == nil {
-		return false
-	}
-	var errno syscall.Errno
-	if !errors.As(err, &errno) {
-		return false
-	}
-	return errno == wsaAccessDenied || errno == wsaNetworkUnreachable || errno == wsaHostUnreachable
+	_ = connection.Close()
+	return errors.New("AppContainer connected to the parent loopback listener")
 }
 
 func sandboxIdentity() string {

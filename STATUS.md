@@ -21,7 +21,7 @@ Last updated: 2026-12-28
 - The Windows signature test package cross-compiled on Linux. This is a compile check only, not Windows runtime evidence.
 - The changed Office/legacy CFB, PDF, and top-level scan readers each passed a fresh 10-minute fuzz run with no crash. Logs are `test-results/fuzz-office-legacy-10m.txt`, `test-results/fuzz-pdf-10m.txt`, and `test-results/fuzz-scan-10m-current.txt`; each records source commit `8e1350969ef5801069ec969fd617cef5944bd42f`.
 - Prior 10-minute fuzz logs for the unchanged file-type, PE, and archive readers are also in `test-results/`.
-- Hosted run `bc7b12e` passed Linux test/vet. Windows passed token verification and ordinary worker scans, but the network probe reached a closed loopback port and received connection-refused, so the old test did not prove network isolation. The test now uses a live loopback listener and checks that the worker cannot connect to it; this stronger probe needs a hosted Windows rerun. No Windows pass log is available.
+- Hosted run `33438b8` passed Linux test/vet. Windows passed token verification and ordinary worker scans, but the blocking loopback probe remained pending until the supervisor timeout, so the live-listener test did not finish. The Windows probe now uses a two-second bounded dial and the test allows 15 seconds for startup; it fails if the worker connects to the active listener. This needs a hosted Windows rerun. No Windows pass log is available.
 
 ## Not Done
 
