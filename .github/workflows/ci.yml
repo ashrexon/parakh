@@ -227,7 +227,24 @@ jobs:
             "uninstaller_exit=$($uninstaller.ExitCode)" | Add-Content test-results/windows-install-smoke.log
             if ($uninstaller.ExitCode -ne 0) { throw "Uninstaller returned $($uninstaller.ExitCode)." }
             if (Test-Path $installed) { throw "Uninstaller left the application executable behind." }
-            "install_launch_uninstall=passed" | Add-Content test-results/windows-install-smoke.log
+            $runValue = (Get-ItemProperty -Path $runKey -Name Parakh -ErrorAction SilentlyContinue).Parakh
+            if ($runValue) { throw "Default-off uninstall left the startup registry value behind." }
+            "default_off_install_launch_uninstall=passed" | Add-Content test-results/windows-install-smoke.log
+
+            $componentArgs = '/S /COMPONENTS "Parakh,Start Parakh quietly when I sign in to Windows"'
+            $setupWithStartup = Start-Process -FilePath $installer -ArgumentList $componentArgs -Wait -PassThru
+            if ($setupWithStartup.ExitCode -ne 0) { throw "Opt-in installer returned $($setupWithStartup.ExitCode)." }
+            if (-not (Test-Path $installed)) { throw "Opt-in installer did not install Parakh." }
+            $runValue = (Get-ItemProperty -Path $runKey -Name Parakh -ErrorAction SilentlyContinue).Parakh
+            $expectedRunValue = '"' + $installed + '" --background'
+            if ($runValue -ne $expectedRunValue) { throw "Opt-in startup value did not match the installed app path. Actual: $runValue" }
+            "installer_startup_opt_in=$runValue" | Add-Content test-results/windows-install-smoke.log
+            $optInUninstaller = Start-Process -FilePath (Join-Path (Split-Path $installed) "Uninstall.exe") -ArgumentList "/S" -Wait -PassThru
+            if ($optInUninstaller.ExitCode -ne 0) { throw "Opt-in uninstaller returned $($optInUninstaller.ExitCode)." }
+            if ((Test-Path $installed) -or (Get-ItemProperty -Path $runKey -Name Parakh -ErrorAction SilentlyContinue).Parakh) {
+              throw "Opt-in uninstall left app files or the startup registry value behind."
+            }
+            "opt_in_install_uninstall=passed" | Add-Content test-results/windows-install-smoke.log
           } catch {
             "failure=$($_.Exception.Message)" | Add-Content test-results/windows-install-smoke.log
             Get-Content test-results/windows-install-smoke.log

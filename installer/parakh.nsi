@@ -23,6 +23,7 @@ ShowUnInstDetails show
 VIProductVersion "${APP_VERSION}.0"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "ProductVersion" "${APP_VERSION}"
+VIAddVersionKey "FileVersion" "${APP_VERSION}"
 VIAddVersionKey "FileDescription" "${APP_NAME} per-user installer"
 VIAddVersionKey "LegalCopyright" "Copyright 2026 Ashrexon"
 
@@ -69,7 +70,7 @@ Section "Parakh" SEC_APP
 SectionEnd
 
 Section /o "Start Parakh quietly when I sign in to Windows" SEC_STARTUP
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Parakh" '$"$INSTDIR\parakh.exe$" --background'
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Parakh" "$\"$INSTDIR\parakh.exe$\" --background"
 SectionEnd
 
 Section "Uninstall"
