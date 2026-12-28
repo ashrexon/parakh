@@ -45,6 +45,7 @@ type Manager struct {
 	check     CheckFunc
 	notice    NoticeFunc
 	started   bool
+	paused    bool
 	stop      chan struct{}
 	done      chan struct{}
 }
@@ -108,6 +109,18 @@ func (m *Manager) Folders() []Folder {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.foldersLocked()
+}
+
+func (m *Manager) SetPaused(paused bool) {
+	m.mu.Lock()
+	m.paused = paused
+	m.mu.Unlock()
+}
+
+func (m *Manager) Paused() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.paused
 }
 
 func (m *Manager) AddFolder(path string) error {
@@ -207,6 +220,10 @@ func (m *Manager) run(interval time.Duration) {
 
 func (m *Manager) poll() {
 	m.mu.Lock()
+	if m.paused {
+		m.mu.Unlock()
+		return
+	}
 	folders := make([]string, 0, len(m.folders))
 	for folder := range m.folders {
 		folders = append(folders, folder)
@@ -262,7 +279,18 @@ func (m *Manager) poll() {
 	m.pruneLocked(folders)
 	m.mu.Unlock()
 
-	for _, path := range checks {
+	for index, path := range checks {
+		m.mu.Lock()
+		if m.paused {
+			for _, pending := range checks[index:] {
+				state := m.files[pending]
+				state.checked = false
+				m.files[pending] = state
+			}
+			m.mu.Unlock()
+			return
+		}
+		m.mu.Unlock()
 		m.check(path)
 	}
 }

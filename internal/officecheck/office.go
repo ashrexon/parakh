@@ -3,11 +3,13 @@ package officecheck
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/binary"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/richardlehane/mscfb"
@@ -18,6 +20,8 @@ const (
 	maxOfficeXMLBytes  = 16 << 20
 	maxOfficeXMLTotal  = 64 << 20
 	maxOfficeEntries   = 5000
+	maxLegacyReadOps   = 10000
+	maxLegacyReadBytes = 64 << 20
 )
 
 var ErrIncomplete = errors.New("Office active-content inspection was incomplete")
@@ -109,7 +113,11 @@ func InspectLegacy(reader io.ReaderAt, size int64) ([]Finding, error) {
 	if reader == nil || size < 512 || size > maxOfficeFileBytes {
 		return nil, fmt.Errorf("%w: invalid legacy Office file size", ErrIncomplete)
 	}
-	compound, err := mscfb.New(reader)
+	if err := validateLegacyHeader(reader, size); err != nil {
+		return nil, err
+	}
+	bounded := &legacyReadBudget{reader: reader, remainingOps: maxLegacyReadOps, remainingBytes: maxLegacyReadBytes}
+	compound, err := mscfb.New(bounded)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid legacy Office compound file", ErrIncomplete)
 	}
@@ -140,6 +148,61 @@ func InspectLegacy(reader io.ReaderAt, size int64) ([]Finding, error) {
 		}
 	}
 	return nil, nil
+}
+
+func validateLegacyHeader(reader io.ReaderAt, size int64) error {
+	var header [512]byte
+	if _, err := reader.ReadAt(header[:], 0); err != nil {
+		return fmt.Errorf("%w: legacy Office header is incomplete", ErrIncomplete)
+	}
+	if !bytes.Equal(header[:8], []byte{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1}) {
+		return fmt.Errorf("%w: invalid legacy Office signature", ErrIncomplete)
+	}
+	version := binary.LittleEndian.Uint16(header[26:28])
+	shift := binary.LittleEndian.Uint16(header[30:32])
+	if (version != 3 && version != 4) || (version == 3 && shift != 9) || (version == 4 && shift != 12) {
+		return fmt.Errorf("%w: unsupported legacy Office sector layout", ErrIncomplete)
+	}
+	sectorSize := int64(1 << shift)
+	if size < sectorSize || (size-sectorSize)%sectorSize != 0 {
+		return fmt.Errorf("%w: invalid legacy Office sector bounds", ErrIncomplete)
+	}
+	physicalSectors := uint64((size - sectorSize) / sectorSize)
+	directorySectors := binary.LittleEndian.Uint32(header[40:44])
+	fatSectors := binary.LittleEndian.Uint32(header[44:48])
+	miniFATSectors := binary.LittleEndian.Uint32(header[64:68])
+	difatSectors := binary.LittleEndian.Uint32(header[72:76])
+	for _, count := range []uint32{directorySectors, fatSectors, miniFATSectors, difatSectors} {
+		if uint64(count) > physicalSectors {
+			return fmt.Errorf("%w: legacy Office sector count exceeds file bounds", ErrIncomplete)
+		}
+	}
+	if version == 3 && directorySectors != 0 {
+		return fmt.Errorf("%w: invalid version 3 directory-sector count", ErrIncomplete)
+	}
+	if difatSectors > 4096 {
+		return fmt.Errorf("%w: legacy Office DIFAT inspection limit exceeded", ErrIncomplete)
+	}
+	return nil
+}
+
+type legacyReadBudget struct {
+	mu             sync.Mutex
+	reader         io.ReaderAt
+	remainingOps   int
+	remainingBytes int
+}
+
+func (b *legacyReadBudget) ReadAt(p []byte, offset int64) (int, error) {
+	b.mu.Lock()
+	if b.remainingOps <= 0 || len(p) > b.remainingBytes {
+		b.mu.Unlock()
+		return 0, errors.New("legacy Office read budget exceeded")
+	}
+	b.remainingOps--
+	b.remainingBytes -= len(p)
+	b.mu.Unlock()
+	return b.reader.ReadAt(p, offset)
 }
 
 func legacyMacroComponent(name string) bool {

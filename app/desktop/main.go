@@ -10,14 +10,22 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"unicode"
 
 	"github.com/ashrexon/parakh/internal/appcore"
 	"github.com/ashrexon/parakh/internal/history"
+	"github.com/ashrexon/parakh/internal/scan"
+	"github.com/ashrexon/parakh/internal/startup"
 	"github.com/ashrexon/parakh/internal/watch"
 	"github.com/ashrexon/parakh/internal/worker"
 	"github.com/ashrexon/parakh/locales"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/icons"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 )
 
 //go:embed all:frontend/dist
@@ -31,6 +39,7 @@ func main() {
 }
 
 func run() error {
+	background := hasArgument(os.Args[1:], "--background")
 	store, historyErr := openHistory()
 	if historyErr != nil {
 		log.Printf("Local history is unavailable: %v", historyErr)
@@ -44,14 +53,36 @@ func run() error {
 		return err
 	}
 	var watcher *watch.Manager
-	service := &DesktopService{core: core}
+	var window *application.WebviewWindow
+	var trayOpen, trayPause, trayQuit *application.MenuItem
+	var notificationSequence atomic.Uint64
+	notificationResults := newNotificationCache()
+	notificationService := notifications.New()
+	service := &DesktopService{core: core, language: "en"}
+	service.refreshTray = func() {
+		language := service.currentLanguage()
+		if trayOpen != nil {
+			trayOpen.SetLabel(locales.Text(language, "tray.open"))
+		}
+		if trayPause != nil {
+			paused := service.watcher != nil && service.watcher.Paused()
+			key := "tray.pause"
+			if paused {
+				key = "tray.resume"
+			}
+			trayPause.SetLabel(locales.Text(language, key)).SetChecked(paused)
+		}
+		if trayQuit != nil {
+			trayQuit.SetLabel(locales.Text(language, "tray.quit"))
+		}
+	}
 	app := application.New(application.Options{
 		Name:        "Parakh",
 		Description: "A local file-checking assistant that explains warning signs before you open a file.",
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(frontend),
 		},
-		Services: []application.Service{application.NewService(service)},
+		Services: []application.Service{application.NewService(service), application.NewService(notificationService)},
 		OnShutdown: func() {
 			if watcher != nil {
 				watcher.Close()
@@ -76,6 +107,23 @@ func run() error {
 				return
 			}
 			app.Event.Emit("parakh:watch-result", response)
+			if response.Result.Verdict == scan.NoWarningSignsFound {
+				return
+			}
+			key := fmt.Sprintf("%d", notificationSequence.Add(1))
+			notificationResults.Store(key, response)
+			name := notificationFilename(response.Result.FileName)
+			language := service.currentLanguage()
+			body := strings.ReplaceAll(locales.Text(language, "notification.riskyBody"), "{file}", name)
+			body = strings.ReplaceAll(body, "{verdict}", locales.Text(language, "verdict."+string(response.Result.Verdict)))
+			if err := notificationService.SendNotification(notifications.NotificationOptions{
+				ID:    "parakh-risk-" + key,
+				Title: locales.Text(language, "notification.riskyTitle"),
+				Body:  body,
+				Data:  map[string]interface{}{"parakh_result": key},
+			}); err != nil {
+				log.Printf("Risk notification could not be delivered: %v", err)
+			}
 		}, func(code string) {
 			app.Event.Emit("parakh:watch-notice", code)
 		})
@@ -84,19 +132,60 @@ func run() error {
 		log.Printf("Folder watching is unavailable: %v", watchErr)
 	} else if watcher != nil {
 		service.watcher = watcher
+		service.refreshTray()
 		if err := watcher.Start(); err != nil {
 			log.Printf("Folder watching could not start: %v", err)
 			service.watcher = nil
 		}
 	}
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Parakh | Local file check",
 		Width:            1180,
 		Height:           800,
 		MinWidth:         900,
 		MinHeight:        640,
 		EnableFileDrop:   true,
+		Hidden:           background && runtime.GOOS == "windows",
 		BackgroundColour: application.NewRGB(13, 16, 14),
+	})
+	if runtime.GOOS == "windows" {
+		tray := app.SystemTray.New()
+		tray.SetIcon(icons.SystrayDark)
+		tray.SetTooltip("Parakh")
+		menu := app.NewMenu()
+		trayOpen = menu.Add(locales.Text(service.language, "tray.open")).OnClick(func(*application.Context) {
+			window.Show().Focus()
+		})
+		trayPause = menu.AddCheckbox(locales.Text(service.language, "tray.pause"), false).OnClick(func(context *application.Context) {
+			paused := context.ClickedMenuItem().Checked()
+			if watcher != nil {
+				watcher.SetPaused(paused)
+			}
+			app.Event.Emit("parakh:watch-state-changed", paused)
+			service.refreshTray()
+		})
+		menu.AddSeparator()
+		trayQuit = menu.Add(locales.Text(service.language, "tray.quit")).OnClick(func(*application.Context) { app.Quit() })
+		tray.SetMenu(menu).AttachWindow(window)
+		window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+			window.Hide()
+			event.Cancel()
+		})
+	}
+	notificationService.OnNotificationResponse(func(result notifications.NotificationResult) {
+		if result.Error != nil || window == nil {
+			return
+		}
+		key, _ := result.Response.UserInfo["parakh_result"].(string)
+		if key == "" {
+			return
+		}
+		response, ok := notificationResults.Take(key)
+		if !ok {
+			return
+		}
+		window.Show().Focus()
+		app.Event.Emit("parakh:open-watch-result", response)
 	})
 	window.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
 		details := event.Context().DropTargetDetails()
@@ -114,6 +203,76 @@ func run() error {
 		app.Event.Emit("parakh:files-dropped", files)
 	})
 	return app.Run()
+}
+
+func hasArgument(arguments []string, target string) bool {
+	for _, argument := range arguments {
+		if argument == target {
+			return true
+		}
+	}
+	return false
+}
+
+const maxPendingNotifications = 16
+
+func notificationFilename(name string) string {
+	name = strings.Map(func(value rune) rune {
+		if unicode.IsControl(value) {
+			return ' '
+		}
+		return value
+	}, name)
+	name = strings.TrimSpace(name)
+	runes := []rune(name)
+	if len(runes) > 140 {
+		name = string(runes[:137]) + "..."
+	}
+	if name == "" {
+		return "file"
+	}
+	return name
+}
+
+type notificationCache struct {
+	mu      sync.Mutex
+	values  map[string]appcore.CheckResponse
+	ordered []string
+}
+
+func newNotificationCache() *notificationCache {
+	return &notificationCache{values: make(map[string]appcore.CheckResponse)}
+}
+
+func (c *notificationCache) Store(key string, response appcore.CheckResponse) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, exists := c.values[key]; exists {
+		return
+	}
+	if len(c.ordered) == maxPendingNotifications {
+		delete(c.values, c.ordered[0])
+		c.ordered = c.ordered[1:]
+	}
+	c.values[key] = response
+	c.ordered = append(c.ordered, key)
+}
+
+func (c *notificationCache) Take(key string) (appcore.CheckResponse, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	response, exists := c.values[key]
+	if !exists {
+		return appcore.CheckResponse{}, false
+	}
+	delete(c.values, key)
+	for index, current := range c.ordered {
+		if current == key {
+			c.ordered = append(c.ordered[:index], c.ordered[index+1:]...)
+			break
+		}
+	}
+	return response, true
 }
 
 func openHistory() (*history.Store, error) {
@@ -141,13 +300,24 @@ func workerExecutablePath() string {
 }
 
 type DesktopService struct {
-	core    *appcore.Service
-	watcher *watch.Manager
+	core        *appcore.Service
+	watcher     *watch.Manager
+	languageMu  sync.RWMutex
+	language    string
+	refreshTray func()
 }
 
 type WatchState struct {
 	Folders []watch.Folder `json:"folders"`
 	Active  bool           `json:"active"`
+	Paused  bool           `json:"paused"`
+}
+
+type DesktopSettings struct {
+	StartupSupported bool `json:"startup_supported"`
+	StartupError     bool `json:"startup_error"`
+	StartAtLogin     bool `json:"start_at_login"`
+	WatchPaused      bool `json:"watch_paused"`
 }
 
 func (s *DesktopService) ChooseAndCheck(language string) (appcore.CheckResponse, error) {
@@ -188,7 +358,53 @@ func (s *DesktopService) WatchState() WatchState {
 	if s.watcher == nil {
 		return WatchState{Folders: []watch.Folder{}, Active: false}
 	}
-	return WatchState{Folders: s.watcher.Folders(), Active: true}
+	return WatchState{Folders: s.watcher.Folders(), Active: true, Paused: s.watcher.Paused()}
+}
+
+func (s *DesktopService) Settings() DesktopSettings {
+	enabled, err := startup.Enabled()
+	return DesktopSettings{
+		StartupSupported: startup.Supported(),
+		StartupError:     err != nil && startup.Supported(),
+		StartAtLogin:     err == nil && enabled,
+		WatchPaused:      s.watcher != nil && s.watcher.Paused(),
+	}
+}
+
+func (s *DesktopService) SetStartAtLogin(enabled bool) error {
+	if !startup.Supported() {
+		return errors.New("start at sign-in is only available on Windows")
+	}
+	return startup.SetEnabled(enabled)
+}
+
+func (s *DesktopService) SetWatchPaused(paused bool) error {
+	if s.watcher == nil {
+		return errors.New("folder watching is unavailable")
+	}
+	s.watcher.SetPaused(paused)
+	if s.refreshTray != nil {
+		s.refreshTray()
+	}
+	if app := application.Get(); app != nil {
+		app.Event.Emit("parakh:watch-state-changed", paused)
+	}
+	return nil
+}
+
+func (s *DesktopService) SetLanguage(language string) {
+	s.languageMu.Lock()
+	s.language = locales.Normalize(language)
+	s.languageMu.Unlock()
+	if s.refreshTray != nil {
+		s.refreshTray()
+	}
+}
+
+func (s *DesktopService) currentLanguage() string {
+	s.languageMu.RLock()
+	defer s.languageMu.RUnlock()
+	return s.language
 }
 
 func (s *DesktopService) ChooseWatchFolder(language string) error {
@@ -249,4 +465,6 @@ func init() {
 	application.RegisterEvent[appcore.CheckResponse]("parakh:watch-result")
 	application.RegisterEvent[string]("parakh:watch-notice")
 	application.RegisterEvent[string]("parakh:watch-error")
+	application.RegisterEvent[appcore.CheckResponse]("parakh:open-watch-result")
+	application.RegisterEvent[bool]("parakh:watch-state-changed")
 }

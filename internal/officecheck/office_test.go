@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 )
@@ -71,6 +72,28 @@ func TestLegacyCompoundOfficeRejectsOversizeAndMalformedFiles(t *testing.T) {
 	if _, err := InspectLegacy(bytes.NewReader([]byte("not a compound file")), int64(len("not a compound file"))); err == nil {
 		t.Fatal("malformed legacy Office document was accepted")
 	}
+}
+
+func TestLegacyCompoundOfficeRejectsMalformedDIFATCountBeforeParser(t *testing.T) {
+	data := makeLegacyCompoundFile(t, "WordDocument", 2)
+	binary.LittleEndian.PutUint32(data[72:76], ^uint32(0))
+	reader := &readCountingReaderAt{reader: bytes.NewReader(data)}
+	if _, err := InspectLegacy(reader, int64(len(data))); err == nil || !strings.Contains(err.Error(), "sector count exceeds file bounds") {
+		t.Fatalf("malformed DIFAT result error = %v; want a bounded-header rejection", err)
+	}
+	if reader.calls != 1 {
+		t.Fatalf("malformed DIFAT caused %d reads; want only the fixed-size header read", reader.calls)
+	}
+}
+
+type readCountingReaderAt struct {
+	reader io.ReaderAt
+	calls  int
+}
+
+func (r *readCountingReaderAt) ReadAt(p []byte, offset int64) (int, error) {
+	r.calls++
+	return r.reader.ReadAt(p, offset)
 }
 
 func TestLegacyCompoundOfficeEnforcesDirectoryEntryLimit(t *testing.T) {

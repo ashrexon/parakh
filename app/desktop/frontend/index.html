@@ -18,6 +18,9 @@
           <button class="rail-button" data-page="history" aria-label="History" title="History" data-i18n-aria="nav.history" data-i18n-title="nav.history">
             <span class="rail-glyph glyph-history" aria-hidden="true"></span>
           </button>
+          <button class="rail-button" data-page="settings" aria-label="Settings" title="Settings" data-i18n-aria="nav.settings" data-i18n-title="nav.settings">
+            <span class="rail-glyph glyph-settings" aria-hidden="true"></span>
+          </button>
         </nav>
         <div class="rail-bottom"><span class="rail-dot"></span><span data-i18n="header.local">LOCAL</span></div>
       </aside>
@@ -117,6 +120,29 @@
               <button id="back-to-check" class="button button-outline" type="button"><span aria-hidden="true">← </span><span data-i18n="history.back">Back to check</span></button>
             </div>
             <div id="history-list" class="history-list"><div class="empty-row" data-i18n="history.loading">Loading local history…</div></div>
+          </section>
+
+          <section id="settings-page" class="page" aria-labelledby="settings-title">
+            <div class="page-heading history-heading">
+              <div><p class="eyebrow" data-i18n="settings.eyebrow">YOUR DEVICE · YOUR CHOICE</p><h1 id="settings-title" data-i18n="settings.title">Quiet by design.</h1><p class="heading-copy" data-i18n="settings.description">Choose whether Parakh starts with Windows and control folder watching at any time.</p></div>
+              <button id="settings-back" class="button button-outline" type="button"><span aria-hidden="true">← </span><span data-i18n="history.back">Back to check</span></button>
+            </div>
+            <div class="settings-grid">
+              <section class="settings-card">
+                <p class="eyebrow" data-i18n="settings.startupEyebrow">OPTIONAL · WINDOWS</p>
+                <h2 data-i18n="settings.startupTitle">Start when I sign in</h2>
+                <p data-i18n="settings.startupDescription">Off by default. When enabled, Parakh starts quietly in the system tray. You can change this any time.</p>
+                <label class="setting-switch"><input id="startup-toggle" type="checkbox" /><span class="switch-track" aria-hidden="true"></span><span id="startup-label" data-i18n="settings.startupLabel">Start Parakh at Windows sign-in</span></label>
+                <p id="startup-status" class="setting-note"></p>
+              </section>
+              <section class="settings-card">
+                <p class="eyebrow" data-i18n="settings.watchEyebrow">FOLDER WATCHING</p>
+                <h2 data-i18n="settings.watchTitle">Pause when you need to.</h2>
+                <p data-i18n="settings.watchDescription">Paused means no new files are checked until you resume. Existing results stay in local history.</p>
+                <div id="settings-watch-state" class="watch-state-banner"></div>
+                <button id="watch-pause-toggle" class="button button-outline" type="button"></button>
+              </section>
+            </div>
           </section>
         </main>
 

@@ -28,6 +28,7 @@ VIAddVersionKey "LegalCopyright" "Copyright 2026 Ashrexon"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -41,6 +42,7 @@ Function .onInit
 FunctionEnd
 
 Section "WebView2 Runtime" SEC_WEBVIEW2
+  SectionIn RO
   SetOutPath "$PLUGINSDIR\ParakhWebView2"
   File "${WEBVIEW_BOOTSTRAPPER}"
   ExecWait '"$PLUGINSDIR\ParakhWebView2\MicrosoftEdgeWebview2Setup.exe" /silent /install' $0
@@ -52,6 +54,7 @@ Section "WebView2 Runtime" SEC_WEBVIEW2
 SectionEnd
 
 Section "Parakh" SEC_APP
+  SectionIn RO
   SetOutPath "$INSTDIR"
   File "${APP_BINARY}"
   File "${WORKER_BINARY}"
@@ -65,7 +68,12 @@ Section "Parakh" SEC_APP
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 SectionEnd
 
+Section /o "Start Parakh quietly when I sign in to Windows" SEC_STARTUP
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Parakh" '$"$INSTDIR\parakh.exe$" --background'
+SectionEnd
+
 Section "Uninstall"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Parakh"
   Delete "$SMPROGRAMS\Parakh\Parakh.lnk"
   Delete "$SMPROGRAMS\Parakh\Uninstall Parakh.lnk"
   RMDir "$SMPROGRAMS\Parakh"

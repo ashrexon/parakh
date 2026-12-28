@@ -12,6 +12,7 @@ import * as watch$0 from "../../internal/watch/models.js";
 export class WatchState {
     "folders": watch$0.Folder[];
     "active": boolean;
+    "paused": boolean;
 
     /** Creates a new WatchState instance. */
     constructor($$source: Partial<WatchState> = {}) {
@@ -20,6 +21,9 @@ export class WatchState {
         }
         if (!("active" in $$source)) {
             this["active"] = false;
+        }
+        if (!("paused" in $$source)) {
+            this["paused"] = false;
         }
 
         Object.assign(this, $$source);
@@ -35,6 +39,26 @@ export class WatchState {
             $$parsedSource["folders"] = $$createField0_0($$parsedSource["folders"]);
         }
         return new WatchState($$parsedSource as Partial<WatchState>);
+    }
+}
+
+export class DesktopSettings {
+    "startup_supported": boolean;
+    "startup_error": boolean;
+    "start_at_login": boolean;
+    "watch_paused": boolean;
+
+    constructor($$source: Partial<DesktopSettings> = {}) {
+        this["startup_supported"] = false;
+        this["startup_error"] = false;
+        this["start_at_login"] = false;
+        this["watch_paused"] = false;
+        Object.assign(this, $$source);
+    }
+
+    static createFrom($$source: any = {}): DesktopSettings {
+        const parsed = typeof $$source === "string" ? JSON.parse($$source) : $$source;
+        return new DesktopSettings(parsed as Partial<DesktopSettings>);
     }
 }
 

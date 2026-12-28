@@ -52,6 +52,10 @@ jobs:
         run: |
           npm ci --prefix app/desktop/frontend
           npm run build --prefix app/desktop/frontend
+      - name: Capture every English and Hindi UI screen
+        run: |
+          npx --prefix app/desktop/frontend playwright install --with-deps chromium
+          node scripts/capture-ui-screenshots.mjs
       - name: Test and vet
         env:
           CGO_ENABLED: 1
@@ -61,6 +65,8 @@ jobs:
           go test -count=1 -tags desktop,purego,static_link ./... 2>&1 | tee -a test-results/linux-test.log
           printf 'commit=%s\n' "$GITHUB_SHA" > test-results/linux-vet.log
           go vet -tags desktop,purego,static_link ./... 2>&1 | tee -a test-results/linux-vet.log
+          printf 'commit=%s\n' "$GITHUB_SHA" > test-results/linux-office-corpus.log
+          go test -count=1 -v -run '^TestGeneratedHarmlessOfficeCorpusHasNoDontOpenFalseAlarms$' -tags desktop,purego,static_link ./internal/scan 2>&1 | tee -a test-results/linux-office-corpus.log
       - name: Build desktop app and worker
         working-directory: app/desktop
         env:
@@ -76,6 +82,13 @@ jobs:
             test-results/linux-*.log
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parakh-bilingual-ui-screenshots
+          path: test-results/ui-screenshots
+          if-no-files-found: error
+          retention-days: 14
 
   windows:
     runs-on: windows-latest
@@ -141,6 +154,11 @@ jobs:
           $vetExit = $LASTEXITCODE
           Get-Content test-results/windows-vet.log
           if ($vetExit -ne 0) { exit $vetExit }
+          "commit=$env:GITHUB_SHA" | Set-Content test-results/windows-office-corpus.log
+          go test -count=1 -v -run '^TestGeneratedHarmlessOfficeCorpusHasNoDontOpenFalseAlarms$' -tags desktop,purego,static_link ./internal/scan *>> test-results/windows-office-corpus.log
+          $corpusExit = $LASTEXITCODE
+          Get-Content test-results/windows-office-corpus.log
+          if ($corpusExit -ne 0) { exit $corpusExit }
       - name: Build Windows app and worker
         working-directory: app/desktop
         shell: pwsh
@@ -165,6 +183,11 @@ jobs:
         run: |
           "commit=$env:GITHUB_SHA" | Set-Content test-results/windows-install-smoke.log
           try {
+            $watchDir = Join-Path $env:TEMP "ParakhWatchSmoke-$env:GITHUB_RUN_ID"
+            New-Item -ItemType Directory -Force $watchDir | Out-Null
+            $configDir = Join-Path $env:APPDATA "Parakh"
+            New-Item -ItemType Directory -Force $configDir | Out-Null
+            [System.Text.Json.JsonSerializer]::Serialize([string[]]@($watchDir)) | Set-Content -Encoding utf8 (Join-Path $configDir "watch-folders.json")
             $installer = (Resolve-Path app/desktop/bin/Parakh-0.1.0-Setup.exe).Path
             $setup = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
             "installer_exit=$($setup.ExitCode)" | Add-Content test-results/windows-install-smoke.log
@@ -173,6 +196,10 @@ jobs:
             $worker = Join-Path $env:LOCALAPPDATA "Programs/Parakh/parakh-worker.exe"
             if (-not (Test-Path $installed) -or -not (Test-Path $worker)) { throw "Installer did not install both application files." }
             "installed_app_and_worker=present" | Add-Content test-results/windows-install-smoke.log
+            $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+            $runValue = (Get-ItemProperty -Path $runKey -Name Parakh -ErrorAction SilentlyContinue).Parakh
+            if ($runValue) { throw "The optional start-at-sign-in installer choice was enabled without consent." }
+            "installer_startup_default=off" | Add-Content test-results/windows-install-smoke.log
             $process = Start-Process -FilePath $installed -PassThru
             Start-Sleep -Seconds 6
             if ($process.HasExited) { throw "Parakh exited during the launch smoke test." }
@@ -185,6 +212,16 @@ jobs:
             Get-Content test-results/windows-installed-worker.log
             if ($workerTestExit -ne 0) { throw "Installed worker supervisor test returned $workerTestExit." }
             "installed_worker_supervisor=passed" | Add-Content test-results/windows-install-smoke.log
+            $env:PARAKH_TEST_INSTALLED_APP_RUNNING = "1"
+            $env:PARAKH_TEST_WATCH_DIR = $watchDir
+            "commit=$env:GITHUB_SHA" | Set-Content test-results/windows-installed-app-watch.log
+            go test -count=1 -tags desktop,purego,static_link -run '^TestInstalledAppWatcherDetectsDroppedFile$' ./internal/worker *>> test-results/windows-installed-app-watch.log
+            $watchTestExit = $LASTEXITCODE
+            Remove-Item Env:PARAKH_TEST_INSTALLED_APP_RUNNING -ErrorAction SilentlyContinue
+            Remove-Item Env:PARAKH_TEST_WATCH_DIR -ErrorAction SilentlyContinue
+            Get-Content test-results/windows-installed-app-watch.log
+            if ($watchTestExit -ne 0) { throw "Installed app watch-folder test returned $watchTestExit." }
+            "installed_app_watch_drop=passed" | Add-Content test-results/windows-install-smoke.log
             Stop-Process -Id $process.Id -Force
             $uninstaller = Start-Process -FilePath (Join-Path (Split-Path $installed) "Uninstall.exe") -ArgumentList "/S" -Wait -PassThru
             "uninstaller_exit=$($uninstaller.ExitCode)" | Add-Content test-results/windows-install-smoke.log

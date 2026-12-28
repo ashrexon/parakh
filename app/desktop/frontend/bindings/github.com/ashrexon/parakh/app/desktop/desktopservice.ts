@@ -56,6 +56,24 @@ export function RemoveWatchFolder(path: string): $CancellablePromise<void> {
     return $Call.ByID(4289507684, path);
 }
 
+export function SetLanguage(language: string): $CancellablePromise<void> {
+    return $Call.ByID(859763157, language);
+}
+
+export function SetStartAtLogin(enabled: boolean): $CancellablePromise<void> {
+    return $Call.ByID(39567153, enabled);
+}
+
+export function SetWatchPaused(paused: boolean): $CancellablePromise<void> {
+    return $Call.ByID(1134216864, paused);
+}
+
+export function Settings(): $CancellablePromise<$models.DesktopSettings> {
+    return $Call.ByID(1461776776).then(($result: any) => {
+        return $models.DesktopSettings.createFrom($result);
+    });
+}
+
 export function WatchState(): $CancellablePromise<$models.WatchState> {
     return $Call.ByID(2424389901).then(($result: any) => {
         return $$createType4($result);

@@ -11,3 +11,4 @@ app/desktop/frontend/dist/
 *.out
 *.docx
 test-results/validation-*/
+test-results/ui-screenshots/

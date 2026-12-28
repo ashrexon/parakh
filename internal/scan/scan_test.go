@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,6 +123,65 @@ func TestAnalyzeLegacyOfficeMacroStorageReturnsBeCareful(t *testing.T) {
 	if result.Verdict != BeCareful || !result.ChecksReady || !hasReason(result.Reasons, "office-legacy-macro-project") {
 		t.Fatalf("legacy Office macro result = %#v", result)
 	}
+}
+
+func TestGeneratedHarmlessOfficeCorpusHasNoDontOpenFalseAlarms(t *testing.T) {
+	root := t.TempDir()
+	falseAlarms := 0
+	const perFormat = 50
+	for _, extension := range []string{"doc", "xls", "docx", "xlsx"} {
+		for index := 0; index < perFormat; index++ {
+			path := filepath.Join(root, fmt.Sprintf("office-%03d.%s", index, extension))
+			data := harmlessOfficeFixture(t, extension, index)
+			if err := os.WriteFile(path, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			result := Analyze(path)
+			if result.Verdict == DontOpen {
+				falseAlarms++
+			}
+			if result.Verdict != NoWarningSignsFound || !result.ChecksReady {
+				t.Fatalf("generated harmless %s fixture %d had result %#v", extension, index, result)
+			}
+		}
+	}
+	rate := float64(falseAlarms) / float64(perFormat*4) * 100
+	fmt.Printf("generated_harmless_office_corpus=200 dont_open_false_alarms=%d false_alarm_rate=%.2f%% coverage=generated_fixtures_only real_office_files_not_substituted=true\n", falseAlarms, rate)
+}
+
+func TestHarmlessScannedPDFAndPhotoZIPHaveNoWarning(t *testing.T) {
+	pdf := []byte("%PDF-1.7\n1 0 obj\n<< /Type /XObject /Subtype /Image /Filter /DCTDecode /Width 1 /Height 1 /BitsPerComponent 8 /Length 8 >>\nstream\n")
+	pdf = append(pdf, []byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9}...)
+	pdf = append(pdf, []byte("\nendstream\nendobj\n%%EOF")...)
+	photoZIP := zipEntries(t, map[string][]byte{
+		"photos/receipt-1.jpg": {0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9},
+		"photos/receipt-2.jpg": {0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9},
+	})
+	for name, data := range map[string][]byte{"scan.pdf": pdf, "photos.zip": photoZIP} {
+		path := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		result := Analyze(path)
+		if result.Verdict != NoWarningSignsFound || !result.ChecksReady {
+			t.Fatalf("harmless %s result = %#v", name, result)
+		}
+	}
+}
+
+func harmlessOfficeFixture(t *testing.T, extension string, index int) []byte {
+	t.Helper()
+	if extension == "doc" || extension == "xls" {
+		name := fmt.Sprintf("NormalContent%03d", index)
+		return legacyCompoundFixture(name)
+	}
+	parts := map[string][]byte{"[Content_Types].xml": []byte(`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`)}
+	if extension == "docx" {
+		parts["word/document.xml"] = []byte(fmt.Sprintf(`<w:document xmlns:w="urn:word"><w:body><w:p><w:r><w:t>Harmless office sample %d</w:t></w:r></w:p></w:body></w:document>`, index))
+	} else {
+		parts["xl/workbook.xml"] = []byte(fmt.Sprintf(`<workbook xmlns="urn:spreadsheet"><sheet name="Sample %d"/></workbook>`, index))
+	}
+	return zipEntries(t, parts)
 }
 
 func TestAnalyzeEICARTestStringMatchesBundledYARARule(t *testing.T) {

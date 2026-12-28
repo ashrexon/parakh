@@ -4,6 +4,9 @@ import en from "../../../../locales/en.json";
 import hi from "../../../../locales/hi.json";
 import "./style.css";
 
+const preview = window.__PARAKH_PREVIEW__;
+const desktopService = preview?.service ?? DesktopService;
+const onEvent = preview?.on ?? Events.On;
 const app = document.querySelector(".app-frame");
 const resultCard = document.querySelector("#result-card");
 const resultNotice = document.querySelector("#result-notice");
@@ -36,6 +39,8 @@ function applyLocale() {
   else if (lastResponse) showResult(lastResponse, lastCheckedAt);
   refreshRecent();
   refreshWatchState();
+  refreshSettings();
+  desktopService.SetLanguage(language).catch(() => {});
   if (document.querySelector("#history-page").classList.contains("is-visible")) showHistory();
 }
 
@@ -238,7 +243,7 @@ async function chooseAndCheck() {
   lastBatch = null;
   setBusy(true, t("action.chooseFile"));
   try {
-    const response = await DesktopService.ChooseAndCheck(language);
+    const response = await desktopService.ChooseAndCheck(language);
     if (response?.result) {
       showResult(response);
       await refreshRecent();
@@ -262,7 +267,7 @@ async function checkDropped(paths) {
     if (typeof paths[index] !== "string") continue;
     setBusy(true, paths.length > 1 ? t("action.checkingCount", { current: index + 1, total: paths.length }) : t("action.checkingFile"));
     try {
-      const response = await DesktopService.CheckTarget(paths[index]);
+      const response = await desktopService.CheckTarget(paths[index]);
       if (response?.results) showBatch(response);
       else showResult(makeLocalFailure("worker response was incomplete"));
     } catch {
@@ -280,7 +285,7 @@ async function chooseFolderAndCheck() {
   lastBatch = null;
   setBusy(true, t("action.chooseFolder"));
   try {
-    const response = await DesktopService.ChooseFolderAndCheck(language);
+    const response = await desktopService.ChooseFolderAndCheck(language);
     if (response?.results) showBatch(response);
     await refreshRecent();
   } catch {
@@ -311,7 +316,7 @@ function renderRecent(records) {
 
 async function refreshRecent() {
   try {
-    renderRecent(await DesktopService.History());
+    renderRecent(await desktopService.History());
   } catch {
     const list = document.querySelector("#recent-list");
     list.replaceChildren(el("div", "empty-row", t("recent.unavailable")));
@@ -320,7 +325,7 @@ async function refreshRecent() {
 
 async function refreshWatchState() {
   try {
-    renderWatchState(await DesktopService.WatchState());
+    renderWatchState(await desktopService.WatchState());
   } catch {
     renderWatchState({ active: false, folders: [] });
   }
@@ -332,7 +337,17 @@ function renderWatchState(state) {
   const add = document.querySelector("#watch-add");
   list.replaceChildren();
   add.disabled = !state?.active;
-  status.textContent = t(state?.active ? "watch.active" : "watch.inactive");
+  const paused = Boolean(state?.active && state?.paused);
+  status.textContent = t(!state?.active ? "watch.inactive" : paused ? "watch.paused" : "watch.active");
+  status.classList.toggle("is-paused", paused);
+  const settingsState = document.querySelector("#settings-watch-state");
+  if (settingsState) {
+    settingsState.textContent = t(!state?.active ? "watch.inactive" : paused ? "watch.paused" : "watch.active");
+    settingsState.classList.toggle("is-paused", paused);
+    const toggle = document.querySelector("#watch-pause-toggle");
+    toggle.disabled = !state?.active;
+    toggle.textContent = t(paused ? "watch.resumeAction" : "watch.pauseAction");
+  }
   if (!state?.folders?.length) {
     list.append(el("div", "empty-row", t("watch.empty")));
     return;
@@ -346,7 +361,7 @@ function renderWatchState(state) {
     remove.setAttribute("aria-label", t("watch.removeAria", { folder: name }));
     remove.addEventListener("click", async () => {
       try {
-        await DesktopService.RemoveWatchFolder(folder.path);
+        await desktopService.RemoveWatchFolder(folder.path);
         await refreshWatchState();
       } catch {
         showToast(t("watch.removeFailed"), true);
@@ -357,6 +372,25 @@ function renderWatchState(state) {
   }
 }
 
+async function refreshSettings() {
+  try {
+    const settings = await desktopService.Settings();
+    const toggle = document.querySelector("#startup-toggle");
+    toggle.checked = Boolean(settings.startup_supported && !settings.startup_error && settings.start_at_login);
+    toggle.disabled = !settings.startup_supported || settings.startup_error;
+    document.querySelector("#startup-status").textContent = settings.startup_error ? t("settings.startupReadFailed") : settings.startup_supported ? "" : t("settings.startupUnavailable");
+    const state = await desktopService.WatchState();
+    renderWatchState(state);
+  } catch {
+    document.querySelector("#startup-status").textContent = t("settings.settingsUnavailable");
+  }
+}
+
+async function showSettings() {
+  setPage("settings");
+  await refreshSettings();
+}
+
 function folderDisplayName(path) {
   const parts = String(path || "").split(/[\\/]/).filter(Boolean);
   return parts.at(-1) || t("watch.title");
@@ -364,7 +398,7 @@ function folderDisplayName(path) {
 
 async function addWatchFolder() {
   try {
-    await DesktopService.ChooseWatchFolder(language);
+    await desktopService.ChooseWatchFolder(language);
     await refreshWatchState();
   } catch {
     showToast(t("watch.addFailed"), true);
@@ -376,7 +410,7 @@ async function showHistory() {
   const list = document.querySelector("#history-list");
   list.replaceChildren(el("div", "empty-row", t("history.loading")));
   try {
-    const records = await DesktopService.History();
+    const records = await desktopService.History();
     renderHistory(records);
   } catch {
     list.replaceChildren(el("div", "empty-row", t("history.unavailable")));
@@ -411,7 +445,7 @@ function renderHistory(records) {
     remove.setAttribute("aria-label", t("history.removeAria", { file: record.result?.file_name || t("batch.checkedFile") }));
     remove.addEventListener("click", async () => {
       try {
-        await DesktopService.DeleteHistory(record.id);
+        await desktopService.DeleteHistory(record.id);
         await showHistory();
         await refreshRecent();
       } catch {
@@ -437,7 +471,7 @@ function setPage(page) {
 
 async function exportReport(id) {
   try {
-    const savedAs = await DesktopService.ExportReport(id, language);
+    const savedAs = await desktopService.ExportReport(id, language);
     if (savedAs) showToast(t("toast.reportSaved", { file: savedAs }));
   } catch {
     showToast(t("toast.reportFailed"), true);
@@ -448,7 +482,12 @@ document.querySelector("#choose-file").addEventListener("click", chooseAndCheck)
 document.querySelector("#choose-folder").addEventListener("click", chooseFolderAndCheck);
 document.querySelector("#view-history").addEventListener("click", showHistory);
 document.querySelector("#back-to-check").addEventListener("click", () => setPage("home"));
-document.querySelectorAll(".rail-button").forEach((button) => button.addEventListener("click", () => button.dataset.page === "history" ? showHistory() : setPage("home")));
+document.querySelector("#settings-back").addEventListener("click", () => setPage("home"));
+document.querySelectorAll(".rail-button").forEach((button) => button.addEventListener("click", () => {
+  if (button.dataset.page === "history") showHistory();
+  else if (button.dataset.page === "settings") showSettings();
+  else setPage("home");
+}));
 document.querySelector("#details-toggle").addEventListener("click", (event) => {
   const expanded = event.currentTarget.getAttribute("aria-expanded") === "true";
   event.currentTarget.setAttribute("aria-expanded", String(!expanded));
@@ -462,22 +501,59 @@ document.querySelector("#language-select").addEventListener("change", (event) =>
   localStorage.setItem("parakh.language", language);
   applyLocale();
 });
-Events.On("parakh:files-dropped", (event) => checkDropped(event.data));
-Events.On("parakh:drop-rejected", () => showToast(t("toast.tooManyFiles"), true));
-Events.On("parakh:watch-result", (event) => {
+document.querySelector("#startup-toggle").addEventListener("change", async (event) => {
+  const checkbox = event.currentTarget;
+  checkbox.disabled = true;
+  try {
+    await desktopService.SetStartAtLogin(checkbox.checked);
+    document.querySelector("#startup-status").textContent = t(checkbox.checked ? "settings.startupEnabled" : "settings.startupDisabled");
+  } catch {
+    checkbox.checked = !checkbox.checked;
+    document.querySelector("#startup-status").textContent = t("settings.startupChangeFailed");
+  } finally {
+    checkbox.disabled = false;
+  }
+});
+document.querySelector("#watch-pause-toggle").addEventListener("click", async () => {
+  const button = document.querySelector("#watch-pause-toggle");
+  button.disabled = true;
+  try {
+    const state = await desktopService.WatchState();
+    await desktopService.SetWatchPaused(!state.paused);
+    await refreshWatchState();
+  } catch {
+    showToast(t("watch.pauseChangeFailed"), true);
+  } finally {
+    button.disabled = false;
+  }
+});
+onEvent("parakh:files-dropped", (event) => checkDropped(event.data));
+onEvent("parakh:drop-rejected", () => showToast(t("toast.tooManyFiles"), true));
+onEvent("parakh:watch-result", (event) => {
   const response = event.data;
   if (!response?.result) {
     showToast(t("watch.worker-failed"), true);
     return;
   }
   const verdict = response.result.verdict || "could_not_check";
+  if (verdict === "no_warning_signs_found") {
+    refreshRecent();
+    return;
+  }
   const alert = verdict !== "no_warning_signs_found";
   showToast(t("watch.checked", { file: response.result.file_name || t("batch.checkedFile"), verdict: verdictText(verdict) }), alert);
   refreshRecent();
   if (document.querySelector("#history-page").classList.contains("is-visible")) showHistory();
 });
-Events.On("parakh:watch-notice", (event) => showToast(t(`watch.${event.data}`), true));
-Events.On("parakh:watch-error", (event) => showToast(t(`watch.${event.data}`), true));
+onEvent("parakh:open-watch-result", (event) => {
+  lastBatch = null;
+  showResult(event.data);
+  setPage("home");
+  refreshRecent();
+});
+onEvent("parakh:watch-state-changed", () => refreshWatchState());
+onEvent("parakh:watch-notice", (event) => showToast(t(`watch.${event.data}`), true));
+onEvent("parakh:watch-error", (event) => showToast(t(`watch.${event.data}`), true));
 
 applyLocale();
 refreshRecent();

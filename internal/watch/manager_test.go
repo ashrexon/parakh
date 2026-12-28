@@ -54,6 +54,40 @@ func TestManagerWatchesNewStableFilesAndSkipsPartialNames(t *testing.T) {
 	}
 }
 
+func TestPausedManagerDoesNotCheckUntilResumed(t *testing.T) {
+	root := t.TempDir()
+	checked := make(chan string, 1)
+	manager, err := Open(filepath.Join(t.TempDir(), "watch.json"), root, func(path string) { checked <- path }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.setIntervalForTest(10 * time.Millisecond)
+	if err := manager.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	manager.SetPaused(true)
+	path := filepath.Join(root, "new-file.txt")
+	if err := os.WriteFile(path, []byte("harmless paused watcher fixture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(80 * time.Millisecond)
+	select {
+	case got := <-checked:
+		t.Fatalf("paused watcher checked %q", got)
+	default:
+	}
+	manager.SetPaused(false)
+	select {
+	case got := <-checked:
+		if got != path {
+			t.Fatalf("resumed watcher checked %q, want %q", got, path)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("watcher did not check the file after resume")
+	}
+}
+
 func TestManagerPersistsFolderChanges(t *testing.T) {
 	base := t.TempDir()
 	first := filepath.Join(base, "one")

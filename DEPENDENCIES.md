@@ -5,7 +5,7 @@
 | Dependency | Pinned version | Purpose | License |
 | --- | --- | --- | --- |
 | Go standard library | Go 1.26 or newer | CLI, bounded file I/O, hashing, JSON, ZIP, Windows APIs, and tests | BSD-3-Clause |
-| Wails | `github.com/wailsapp/wails/v3` v3.2.0 | Native desktop window, service bindings, file dialogs, and OS file-drop events | MIT |
+| Wails | `github.com/wailsapp/wails/v3` v3.2.0 | Native desktop window, service bindings, file dialogs, OS file-drop events, system tray, and desktop notifications | MIT |
 | SQLite driver | `github.com/mattn/go-sqlite3` v1.14.55 | Private local history database; stores results, hashes, and display names, not file bytes or full paths | MIT; bundled SQLite amalgamation is public domain |
 | YARA-X Go bindings | `github.com/VirusTotal/yara-x/go` v1.24.0 | Compile and scan locally bundled YARA-X rules inside the worker | BSD-3-Clause |
 | YARA-X C API | upstream commit `ff2052503a06d660e71fb5acac4d4c43334c4b86` (v1.24.0) | Native engine used by the Go bindings; statically linked into the worker | BSD-3-Clause; its Cargo dependency licenses are retained in the pinned upstream lockfile and must be included in release SBOM review |
@@ -20,6 +20,7 @@
 | `golang.org/x/term` | v0.46.0 (indirect) | Wails CLI terminal support | BSD-3-Clause |
 | Wails JavaScript runtime | `@wailsio/runtime` 3.2.0 | Local UI-to-Go bindings and Wails desktop events | MIT |
 | Vite | 8.4.6 | Build-time bundling of the local desktop interface; not used at runtime | MIT |
+| Playwright | 1.56.1 | CI-only headless Chromium screenshots for English/Hindi home, result, history, and settings screens | Apache-2.0 |
 
 The only bundled YARA rule at this stage is Parakh's own EICAR test-string rule. It is a harmless test signature, not a malware corpus. Parakh does not download rules or files at runtime. Rule updates are not implemented; any future update mechanism must authenticate a signed manifest before replacing rules.
 
