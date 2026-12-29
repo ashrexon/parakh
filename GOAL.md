@@ -18,14 +18,14 @@ NEVER
 - Download or use real malware
 - Weaken, skip or delete a test to make it pass
 - Fake a feature, or leave a stub that looks finished
-- Push anywhere except my private ashrexon/parakh repo, after checking it is private before every push
-- Publish, create accounts or spend money
+- Push only to `ashrexon/parakh`, after verifying the repository identity before each push
+- Create a GitHub Release, create accounts, or spend money without explicit maintainer approval
 
 ALWAYS
 - Use few, well-known dependencies and record each one's reason and licence in DEPENDENCIES.md
 - Commit in small steps
 - Keep STATUS.md updated: done, tested, not done, known problems
-- After each stage, explain the code simply in LEARN.md with 5 questions for me
+- Maintain `LEARN.md` with plain-language explanations and five review questions for each stage
 - If blocked, write it in STATUS.md and continue with work that doesn't depend on it
 
 DONE ONLY WHEN

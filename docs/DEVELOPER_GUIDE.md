@@ -46,7 +46,7 @@ choco install nsis --yes
 ./scripts/package-windows.ps1
 ```
 
-The NSIS package is a per-user x64 installer. It installs the app and worker sidecar under the user's Programs directory and invokes Microsoft's WebView2 Evergreen bootstrapper. The bootstrapper may need internet access if the runtime is not already present. The installer is not code-signed yet.
+The NSIS package is a per-user x64 installer. It installs the app and worker sidecar under the user's Programs directory and invokes Microsoft's WebView2 Evergreen bootstrapper. The bootstrapper may need internet access if the runtime is not already present. Start-at-sign-in is unchecked unless the user opts in; silent installs can explicitly opt in with `/PARAKHSTARTUP=1`. The installer is not code-signed yet.
 
 ## Safety Boundaries
 
@@ -60,4 +60,4 @@ The NSIS package is a per-user x64 installer. It installs the app and worker sid
 
 ## CI
 
-`.github/workflows/ci.yml` tests and builds on Ubuntu and Windows. The Windows job also compiles the NSIS installer, installs it on a fresh hosted runner, starts the app, uninstalls it, and verifies the application binaries are removed. Workflow definitions are not evidence of a pass until Actions has run and its logs have been reviewed.
+`.github/workflows/ci.yml` tests and builds on Ubuntu and Windows. The Windows job checks signatures, parser/worker limits, and the harmless synthetic Office corpus; then it builds the NSIS installer, installs and starts the app on a fresh hosted runner, verifies a watched-folder drop through the installed app, tests both default-off and opted-in startup, and uninstalls both installs. Workflow definitions are not evidence of a pass until Actions has run and its logs have been reviewed. Artifacts are accessible to repository readers and expire according to the retention period in the workflow.
